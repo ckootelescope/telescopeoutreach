@@ -164,7 +164,7 @@ The email has three blocks. Lead with the CTA and who Telescope is in the first 
 
 #### Block 1: Opener + CTA + Telescope Intro (SEMI-FIXED)
 
-Written in all lowercase since 2026-10-17 (the template below shows casing for readability only).
+Written in normal sentence case, as shown in the template below. The all-lowercase rule (2026-10-17) was retired on 2026-11-11.
 
 Personalized greeting, CTA to chat, and Telescope intro all upfront in the first paragraph.
 
@@ -193,7 +193,7 @@ one-liner: "we've been spending a ton of time in the [market] space and came acr
 part of that work. i think you guys are addressing a very real pain point [one-liner], as we learned
 through our conversations with [who]. i think we'd be a great fit for you guys given our work in the
 space and given the stage you guys are at." No closing question. Full rules at the top of
-`references/block2-spec.md`. **The whole email is lowercase**, Blocks 1 to 3, names included.
+`references/block2-spec.md`. **The whole email is in normal sentence case** (since 2026-11-11; it was all lowercase from 2026-10-17): capitalize sentence starts, "I", names, company names and acronyms.
 
 **Read `references/block2-spec.md` in full on every invocation, before drafting.** It is the
 spec for this block: research, the angle table, shape (2 to 4 sentences, 35 to 95 words), banned

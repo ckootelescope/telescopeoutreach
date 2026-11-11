@@ -13,7 +13,7 @@ from Gmail into `references/opener-corpus.jsonl`.
 
 Calvin rejected two batches of variant-style Block 2s on Oct 17 as templated and over-engineered.
 From now on Block 2 is a fixed three sentence talk track. Only the market and the pain point
-change.
+change. Since 2026-11-11 it is written in normal sentence case, not lowercase (see rule 1).
 
 > we've been spending a ton of time in the [market] space and came across [company] as part of that
 > work. i think you guys are addressing a very real pain point [the one-liner], as we learned
@@ -29,8 +29,11 @@ The reference Calvin gave (Cara, getcara.ai, insurance brokers):
 
 Rules.
 
-1. **The whole email is lowercase.** Greeting, names, company names, Block 1, Block 2, Block 3,
-   including the Calendly anchor text. Calvin's Oct 8 sends already went out this way.
+1. **Normal sentence case (changed 2026-11-11; the 2026-10-17 all-lowercase rule is retired).**
+   Capitalize the first word of each sentence, "I", names, company names, Telescope, Calendly and
+   acronyms (AI, B2B, ERP, LMK). Greeting is "Hey [First name] -". The talk track wording is
+   unchanged, only the casing. Examples quoted in this file are lowercase because they predate the
+   change; recase them when you model on them.
 2. **The one-liner is the only creative part, and it carries the email.** One clause that clearly
    explains why the business is interesting: the concrete pain, named in the buyer's terms. All the
    research below (founder sources, Granola sweep, the four break questions) still feeds it. It must
@@ -53,7 +56,7 @@ Rules.
 7. Write one version and, if the pain point could go two ways, one alternate one-liner. The
    three-variant step below is retired for Email 1.
 
-`block2_check.js` now checks the three fixed sentences and lowercase, and no longer bans
+`block2_check.js` now checks the three fixed sentences and sentence case (no all-lowercase drafts, since 2026-11-11), and no longer bans
 "spending a ton of time" or warns on a missing question.
 
 Everything after this section is kept as history and as research guidance for the one-liner.

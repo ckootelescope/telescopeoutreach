@@ -53,7 +53,10 @@ function voice(p) {
   if (!/^we've been spending a ton of time in the .+ space and came across .+ as part of that work\.?$/i.test((sentences[0] || '').trim())) out.push('template: sentence 1 should be "we\'ve been spending a ton of time in the [market] space and came across [company] as part of that work."');
   if (!/^i think you guys are addressing a very real pain point/i.test((sentences[1] || '').trim())) out.push('template: sentence 2 should open "i think you guys are addressing a very real pain point"');
   if (!/^i think we'd be a great fit for you guys given our work in the space and given the stage you guys are at\.?$/i.test(last.trim())) out.push('template: last sentence should be "i think we\'d be a great fit for you guys given our work in the space and given the stage you guys are at."');
-  if (/[A-Z]/.test(p)) out.push('lowercase: the whole email is lowercase (2026-10-17)');
+  // 2026-11-11: lowercase retired. Flag drafts that are still all lowercase or start a sentence lowercase.
+  if (!/[A-Z]/.test(p)) out.push('casing: write in normal sentence case, not all lowercase (2026-11-11)');
+  else if (sentences.some(s => /^[a-z]/.test(s.trim()))) out.push('casing: every sentence should start with a capital letter (2026-11-11)');
+  if (/(^|[\s(])i(?=[\s'’])/.test(p)) out.push('casing: capitalize "I"');
   return out;
 }
 
