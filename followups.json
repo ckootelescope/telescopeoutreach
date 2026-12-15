@@ -18853,10 +18853,11 @@
       "emailNumber": 2,
       "round": 2,
       "sendDate": "2026-10-19",
-      "status": "pending",
+      "status": "cancelled",
       "body": null,
       "needsDraft": true,
-      "note": "Email 1 went out 8/19/2026 on this thread (off-system); cadence restarted 10/18 per Calvin, dates offset from 10/17 so Email 2 lands 10/19"
+      "note": "Round 2 removed 2026-12-15",
+      "processedAt": "2026-12-15T23:55:35.345Z"
     },
     {
       "slug": "respan",
@@ -18871,10 +18872,11 @@
       "emailNumber": 3,
       "round": 2,
       "sendDate": "2026-10-22",
-      "status": "pending",
+      "status": "cancelled",
       "body": null,
       "needsDraft": true,
-      "note": "Email 1 went out 8/19/2026 on this thread (off-system); cadence restarted 10/18 per Calvin, dates offset from 10/17 so Email 2 lands 10/19"
+      "note": "Round 2 removed 2026-12-15",
+      "processedAt": "2026-12-15T23:55:35.347Z"
     },
     {
       "slug": "respan",
@@ -19424,8 +19426,10 @@
       "body": "<div>Hey Nick - wanted to follow up to see if you're free to connect in the next couple of weeks? Would love to see where Telescope can help out with what you're building.</div>",
       "emailNumber": 2,
       "sendDate": "2026-10-20",
-      "status": "pending",
-      "round": 2
+      "status": "cancelled",
+      "round": 2,
+      "processedAt": "2026-12-15T23:55:35.347Z",
+      "note": "Round 2 removed 2026-12-15"
     },
     {
       "slug": "voicerun",
@@ -19440,8 +19444,10 @@
       "body": "<div>Hey Nick - following up - how have you been thinking about your next raise? I really like what you're building at VoiceRun and would love to develop a relationship ahead of any future fundraise. We like getting to know founders and developing the relationship to make sure it's a good fit for both parties. However, LMK if I'm off the mark here - would love to get your thoughts regardless.</div>",
       "emailNumber": 3,
       "sendDate": "2026-10-25",
-      "status": "pending",
-      "round": 2
+      "status": "cancelled",
+      "round": 2,
+      "processedAt": "2026-12-15T23:55:35.347Z",
+      "note": "Round 2 removed 2026-12-15"
     },
     {
       "slug": "voicerun",
