@@ -61,33 +61,14 @@ STEPS = [
     ("read", "Reading CLAUDE.md"),
 ]
 
-PROMPT = """Run the Round 1 outreach flow for https://{domain} exactly as CLAUDE.md and
-.claude/commands/outreach.md describe: Step 0 net-new check, owner check, research
-subagent with the Writing Brief, the four-step Block 2 process, the checks, and the
-Superhuman draft.
+# The run instructions live in prompt.md, read fresh on every run, so edits apply
+# without restarting the host (Chrome keeps this process alive between runs).
+PROMPT_PATH = os.path.join(HERE, "prompt.md")
 
-For the Step 0 tracker check run `node scripts/tracker_lookup.js {domain}` (read-only). Its
-verdict is the tracker's answer; also read followups.json as outreach.md says.
 
-You are running headless from the Telescope OS side panel. Nobody can answer a question
-mid-run, so:
-- Anything CLAUDE.md says to "stop and tell Calvin" or "ask Calvin" about (prior outreach,
-  replied founder, live cadence, owned by someone else such as CG, Affinity contact within
-  90 days, research grade C, ambiguous founder): STOP before drafting and explain why in the
-  summary. A company that is not in the pipeline sheet, or has a blank owner, is Calvin's:
-  draft it and add "not in the pipeline sheet" to flags.
-- Drafts only. Create the Email 1 draft in Superhuman with create_or_update_draft,
-  type "new", to = the founder's email only. Never send anything.
-- Do NOT run new_cadence.js, do NOT create calendar events, do NOT write to Affinity, Gmail
-  labels or Google Sheets. The cadence opens only after Calvin sends the email himself.
-{writes_rule}
-
-End your reply with exactly one fenced ```json block:
-{{"status": "drafted" | "stopped", "reason": "<why, if stopped>", "company": "", "founder": "",
-  "email": "", "linkedin": "", "subject": "", "draft_id": "", "thread_id": "",
-  "block2": "<the middle paragraph>", "how_i_got_there": ["<one line each>"],
-  "flags": ["<anything Calvin should check before sending>"]}}
-"""
+def load_prompt():
+    with open(PROMPT_PATH, encoding="utf-8") as f:
+        return f.read()
 
 WRITES_OFF = """- Writes are OFF for this panel. Besides the Superhuman draft and files under research/,
   write nothing. Skip `block2_edits.js --log`; put what you would have logged in the
@@ -235,7 +216,7 @@ class Runner:
         os.makedirs(RUNS_DIR, exist_ok=True)
         log_path = os.path.join(RUNS_DIR, f"{datetime.now():%Y-%m-%d_%H%M%S}-{domain}.jsonl")
         writes_on = bool(cfg.get("writes_on"))
-        prompt = PROMPT.format(domain=domain, writes_rule=WRITES_ON if writes_on else WRITES_OFF)
+        prompt = load_prompt().format(domain=domain, writes_rule=WRITES_ON if writes_on else WRITES_OFF)
 
         cmd = [cfg["claude_path"], "-p", "--output-format", "stream-json", "--verbose",
                "--max-turns", str(cfg.get("max_turns", 150)),
