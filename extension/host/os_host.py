@@ -38,13 +38,14 @@ NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
 BLOCKED_WORDS = ("send", "delete", "trash", "forward", "discard", "remove", "merge", "spam", "unsubscribe")
 BLOCKED_BASH = ("send", "delete", "rm ", "del ", "remove-item", "--apply", "git ", "new_cadence", "cancel_sequence")
-SAFE_BASH = ("node scripts/block2_check.js", "node scripts/block2_edits.js --log")
+SAFE_BASH = ("node scripts/block2_check.js", "node scripts/block2_edits.js --log", "node scripts/tracker_lookup.js")
 
 # tool name fragment -> what the panel shows while it runs
 STEPS = [
     ("create_or_update_draft", "Creating the Superhuman draft"),
     ("block2_check", "Checking the middle paragraph"),
     ("block2_edits", "Logging the draft"),
+    ("tracker_lookup", "Checking the tracker"),
     ("google_sheets", "Owner check (CG + CK pipeline)"),
     ("apollo", "Finding the founder's email"),
     ("harmonic", "Research: Harmonic"),
@@ -65,11 +66,16 @@ PROMPT = """Run the Round 1 outreach flow for https://{domain} exactly as CLAUDE
 subagent with the Writing Brief, the four-step Block 2 process, the checks, and the
 Superhuman draft.
 
+For the Step 0 tracker check run `node scripts/tracker_lookup.js {domain}` (read-only). Its
+verdict is the tracker's answer; also read followups.json as outreach.md says.
+
 You are running headless from the Telescope OS side panel. Nobody can answer a question
 mid-run, so:
 - Anything CLAUDE.md says to "stop and tell Calvin" or "ask Calvin" about (prior outreach,
-  replied founder, live cadence, owner not CK or blank, Affinity contact within 90 days,
-  research grade C, ambiguous founder): STOP before drafting and explain why in the summary.
+  replied founder, live cadence, owned by someone else such as CG, Affinity contact within
+  90 days, research grade C, ambiguous founder): STOP before drafting and explain why in the
+  summary. A company that is not in the pipeline sheet, or has a blank owner, is Calvin's:
+  draft it and add "not in the pipeline sheet" to flags.
 - Drafts only. Create the Email 1 draft in Superhuman with create_or_update_draft,
   type "new", to = the founder's email only. Never send anything.
 - Do NOT run new_cadence.js, do NOT create calendar events, do NOT write to Affinity, Gmail

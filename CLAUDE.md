@@ -66,9 +66,11 @@ had a full cadence. If Calvin's phrasing and the data disagree, **say so and ask
 ## Owner Gate
 
 Before any Round 1 draft, check the **Owner** column (H) in the CG + CK Master Pipeline sheet.
-Only `CK` companies get a note from Calvin. `CG` companies belong to Chris and get no direct note
-from Calvin unless he says otherwise for that company. Blank owner means ask. Full table in
-`.claude/commands/outreach.md`.
+The gate only stops companies **someone else owns**: `CG` companies belong to Chris and get no
+direct note from Calvin unless he says otherwise for that company, and any other owner is skipped.
+`CK`, a blank owner, or a company **not in the sheet at all** is Calvin's to draft (2026-12-16:
+a company does not need to be in the sheet to get outreach). Note "not in the pipeline sheet" in
+the output so Calvin can add it. Full table in `.claude/commands/outreach.md`.
 
 ## What You Do
 

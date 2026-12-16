@@ -16,6 +16,7 @@
     "ToolSearch",
     "Agent",
     "Write(research/**)",
+    "Bash(node scripts/tracker_lookup.js:*)",
     "Bash(node scripts/block2_check.js:*)",
     "Bash(node scripts/block2_edits.js --log:*)",
     "mcp__claude_ai_Harmonic",

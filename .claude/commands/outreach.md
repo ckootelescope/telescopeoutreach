@@ -26,7 +26,7 @@ founder who has already received four emails is the worst failure mode in this s
 
 ## Owner check (do this before research, always)
 
-Calvin only sends Round 1 outreach to companies **he owns**. Ownership lives in the **Owner**
+Calvin does not send Round 1 outreach to companies **someone else owns**. Ownership lives in the **Owner**
 column (column H) of the Google Sheet **CG + CK Master Pipeline**
 (`1-cjKaFsrXyUjUmZbKcEKr4g9u8ATjVeY0kb8v23CvQk`, tabs Break-In, Tracking, Revisit, Priority
 Companies). Match on the Website column.
@@ -36,7 +36,11 @@ Companies). Match on the Website column.
 | `CK` | Calvin's. Draft as normal. |
 | `CG` | Chris Gaertner's. **Do not draft a direct note from Calvin** unless Calvin explicitly says to for that company. List it as skipped (owner CG). |
 | Anyone else (`ZB`, etc.) | Not Calvin's. Skip and list it. |
-| Blank or not in the sheet | Ask Calvin before drafting. |
+| Blank, or not in the sheet at all | Calvin's. Draft as normal, and note "not in the pipeline sheet" so he can add it. Being in the sheet is not a requirement (2026-12-16). |
+
+Watch for look-alikes: match on the exact website domain. A same-named row on a different domain
+(e.g. "Ground Control" at gndctl.com vs groundcontroldev.com) is a different company. Mention it in
+the notes, but it does not decide ownership.
 
 ## Block 2 (Email 1 insight paragraph)
 
