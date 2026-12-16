@@ -18,7 +18,7 @@ select
        and s.due_date < pt_today() - 2)                                     as drafted_never_sent,
   (select count(*) from (
       select q.id from sequence q join step s on s.sequence_id = q.id
-       where q.status in ('active','completed') group by q.id having count(*) < 4) z) as incomplete_cadences;
+       where q.status in ('active','completed') group by q.id having count(*) < 3) z) as incomplete_cadences; -- 3 steps since Email 4 was removed 2026-12-15
 
 -- ============================================ 2. what needs drafting today
 create or replace view dash_due as
@@ -54,7 +54,7 @@ select c.name as company, cd.domain, ct.name as founder, ct.email,
 create or replace view dash_incomplete_cadence as
 select c.name as company, ct.email, q.kind, q.round, q.status,
        count(s.id)               as steps_present,
-       4 - count(s.id)           as steps_missing,
+       (case when q.kind = 'first' then 3 else 4 end) - count(s.id) as steps_missing, -- Round 1 has 3 steps since 2026-12-15
        max(s.step_no)            as highest_step,
        max(pt(s.sent_at))::date      as last_sent
   from sequence q
@@ -63,7 +63,7 @@ select c.name as company, ct.email, q.kind, q.round, q.status,
   join step     s on s.sequence_id = q.id
  where q.status in ('active','completed')
  group by c.name, ct.email, q.kind, q.round, q.status, q.id
-having count(s.id) < 4
+having count(s.id) < (case when q.kind = 'first' then 3 else 4 end)
  order by max(s.sent_at) desc nulls last;
 
 -- ===================================== 5. drafted but never actually sent
@@ -155,7 +155,7 @@ create or replace view v_broken_state as
          'opener sent, no cadence attached' as detail from dash_work_queue
 union all
   select 'incomplete_cadence', company, last_sent,
-         steps_missing || ' of 4 steps missing' from dash_incomplete_cadence
+         steps_missing || ' step(s) missing' from dash_incomplete_cadence
 union all
   select 'drafted_not_sent', company, due_date,
          'step ' || step_no || ' drafted, never sent' from dash_drafted_not_sent;

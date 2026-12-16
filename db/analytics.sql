@@ -129,7 +129,7 @@ create or replace view an_trust as
     (select count(*) from step s join sequence q on q.id = s.sequence_id
       where q.status = 'active' and s.status = 'planned' and s.due_date < pt_today()) overdue,
     (select count(*) from sequence q where q.status = 'active'
-       and (select count(*) from step s where s.sequence_id = q.id) <> 4) incomplete_cadence,
+       and (select count(*) from step s where s.sequence_id = q.id) not in (3, 4)) incomplete_cadence, -- Round 1 has 3 steps since 2026-12-15
     (select count(*) from (
        select q.id from sequence q join step s on s.sequence_id = q.id
         where q.status = 'active' and s.status in ('planned','drafted')

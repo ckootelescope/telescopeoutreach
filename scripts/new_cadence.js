@@ -1,6 +1,6 @@
 // Open a Round 1 cadence for a company whose opener has already gone out.
 // Creates company + contact + sequence, records step 1 as sent against the real
-// Gmail thread, and schedules steps 2/3/4 on the Day 0/+2/+7/+12 cadence in both
+// Gmail thread, and schedules steps 2/3 on the Day 0/+2/+7 cadence (Email 4 removed 2026-12-15) in both
 // Supabase and followups.json.
 //
 //   node scripts/new_cadence.js _new.json            report only
@@ -12,7 +12,7 @@ const { connect } = require('./db');
 const ROOT = path.join(__dirname, '..');
 const APPLY = process.argv.includes('--apply');
 const SRC = process.argv[2];
-const OFFSETS = { 2: 2, 3: 7, 4: 12 };
+const OFFSETS = { 2: 2, 3: 7 };
 
 const addDays = (d, n) => new Date(Date.parse(d + 'T12:00:00Z') + n * 864e5).toISOString().slice(0, 10);
 const firstName = f => String(f || '').trim().split(/\s+/)[0];
@@ -22,13 +22,6 @@ const slugify = s => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace
 const e2Body = f => P([`Hey ${firstName(f)} - wanted to follow up to see if you're free to connect in the next couple of weeks? Would love to see where Telescope can help out with what you're building.`]);
 
 const e3Body = (f, co) => P([`Hey ${firstName(f)} - following up - how have you been thinking about your next raise? I really like what you're building at ${co} and would love to develop a relationship ahead of any future fundraise. We like getting to know founders and developing the relationship to make sure it's a good fit for both parties. However, LMK if I'm off the mark here - would love to get your thoughts regardless.`]);
-
-const e4Body = (f, p2) => P([
-  `Hey ${firstName(f)} - hope you've been well. Wanted to follow up again because I'm confident that we can be valuable in what you're building.`,
-  p2,
-  `This is a pattern we're really familiar with - helping software and AI companies accelerate GTM once they have a strong initial wedge, while using our operations team to expand the product into a broader platform. Telescope was built around Mickey's experience at Sequoia helping Seed and Series A companies scale beyond the early stage.`,
-  `I'm not sure how you're thinking about fundraising, but I'd love to connect ahead of time and start building a relationship. We think about these partnerships over multiple years and really value working with high-quality folks. I'm happy to reach out later if it works better, but LMK your thoughts.`,
-]);
 
 async function main() {
   const rows = JSON.parse(fs.readFileSync(path.join(ROOT, SRC), 'utf8'));
@@ -59,7 +52,7 @@ async function main() {
 
   console.log('opening ' + plan.length + ' cadences from day 0');
   plan.forEach(p => console.log('  ' + p.company.padEnd(14) + ' ' + p.sent_on +
-    '  E2 ' + addDays(p.sent_on, 2) + '  E3 ' + addDays(p.sent_on, 7) + '  E4 ' + addDays(p.sent_on, 12)));
+    '  E2 ' + addDays(p.sent_on, 2) + '  E3 ' + addDays(p.sent_on, 7)));
   if (!APPLY) { console.log('\n(report only - pass --apply to write)'); await c.end(); return; }
 
   const cfg = JSON.parse(fs.readFileSync(path.join(ROOT, 'followups.json'), 'utf8'));
@@ -102,8 +95,8 @@ async function main() {
        values ($1,1,$2,$3,$4,$5,'sent')`,
       [seqId, p.sent_on, p.opener_html || null, p.thread_id, p.sent_at]);
 
-    for (const n of [2, 3, 4]) {
-      const body = n === 2 ? e2Body(p.founder) : n === 3 ? e3Body(p.founder, p.company) : e4Body(p.founder, p.p2);
+    for (const n of [2, 3]) {
+      const body = n === 2 ? e2Body(p.founder) : e3Body(p.founder, p.company);
       await c.query(
         `insert into step (sequence_id, step_no, due_date, body_html, thread_id, status)
          values ($1,$2,$3,$4,$5,'planned')`,

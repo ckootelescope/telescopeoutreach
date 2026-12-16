@@ -194,12 +194,13 @@ async function main() {
   }
   if (moved.length) { console.log('re-anchored:'); moved.forEach(m => console.log('  ' + m)); }
 
-  // a sequence whose four steps have all gone out is done
+  // a sequence with nothing left to send is done. Round 1 has three emails since 2026-12-15
+  // (Email 4 removed), so this no longer requires four sent steps.
   const done = await c.query(`
     update sequence q set status='completed', ended_on=(select max(s.sent_at)::date from step s where s.sequence_id=q.id)
      where q.status='active'
        and not exists (select 1 from step s where s.sequence_id=q.id and s.status in ('planned','drafted'))
-       and (select count(*) from step s where s.sequence_id=q.id and s.status='sent') = 4
+       and (select count(*) from step s where s.sequence_id=q.id and s.status='sent') >= 3
      returning q.id`);
 
   // keep the file the scheduler reads in step with the database

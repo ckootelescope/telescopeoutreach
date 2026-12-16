@@ -6,8 +6,7 @@ description: Draft the next conference follow-up (Email 2 or 3) as replies on th
 
 Draft the next step of a conference sequence as **reply drafts on the existing threads**.
 
-Conference outreach is a third engine, separate from Round 1 (`/outreach`) and Round 2
-(`/restart-outreach`). It does **not** live in Supabase and `v_due` will never show it, so
+Conference outreach is a separate engine from Round 1 (`/outreach`). It does **not** live in Supabase and `v_due` will never show it, so
 `/process-followups` cannot pick it up. This command is the only thing that moves it forward.
 
 Usage: `/conference-followups <step>` or `/conference-followups <step> <conference-slug>`.

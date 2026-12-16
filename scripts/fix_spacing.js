@@ -16,7 +16,7 @@ const path = require('path');
 const { connect } = require('./db');
 
 const APPLY = process.argv.includes('--apply');
-// Round 1 is Day 0/+2/+7/+12, Round 2 is Day 0/+2/+5/+10, expressed as the gap
+// Round 1 is Day 0/+2/+7 (Email 4 and Round 2 removed 2026-12-15; the restart gaps stay for old rows), expressed as the gap
 // from the previous step.
 const GAP = { first: { 2: 2, 3: 5, 4: 5 }, restart: { 2: 2, 3: 3, 4: 5 } };
 

@@ -42,39 +42,26 @@ report first, read it, then apply.
 | Record replies, stop cadences for repliers | `node scripts/sync_replies.js [--apply]` |
 | Open a Round 1 cadence whose opener already went out | `node scripts/new_cadence.js <file.json> [--apply]` |
 | Kill every live cadence for a company | `node scripts/cancel_sequence.js <domain> "<reason>" [--apply]` |
-| Record a Round 2 restart | `node scripts/restart_cadence.js` |
 | Sweep observed mail into `email_event` | `node scripts/mail_sweep.js` |
 
 `mark_sent.js` decides "sent" from the mailbox, not from whether a draft was created, so a
 step Calvin sent by hand still reconciles. `sync_replies.js` correctly ignores
 out-of-office auto-replies; do not treat an OOO bounce as a reply.
 
-## Two Engines: Route First
+## Route First
 
-There are two separate sequences. **Never guess which one applies from the wording of the
-request.** Always check `followups.json` for the domain first, then route:
+There is one cold-email sequence, Round 1. **Round 2 (restart) was removed on 2026-12-15.**
+Always check `followups.json` and the tracker for the domain first, then route:
 
-| State of the company | Engine | Command |
-|---|---|---|
-| No prior outreach anywhere | Round 1, net new | `/outreach <url>` |
-| Prior cadence went cold (no reply, stale) | Round 2, restart | `/restart-outreach <domain>` |
-| Cadence live right now (`pending` entries) | Neither | Report next send date, stop |
-| Founder ever replied | Neither | Stop. Never re-cold-email a responder. |
+| State of the company | What to do |
+|---|---|
+| No prior outreach anywhere | Round 1, `/outreach <url>` |
+| Cadence live right now (`pending` entries) | Report the next send date, stop |
+| Prior cadence finished with no reply | Stop and tell Calvin. There is no automated restart. Ongoing touchpoints for these companies are handled outside this repo. |
+| Founder ever replied | Stop. Never re-cold-email a responder. |
 
-The two engines differ in cadence, subject line, and every line of copy:
-
-|  | Round 1 | Round 2 |
-|---|---|---|
-| Cadence | Day 0/+2/+7/+12 | Day 0/+2/+5/+10 |
-| Subject | `Telescope <> [Company] Intro` | `Telescope Intro (Sequoia Spinout) - Let's Chat?` |
-| Email 1 | 3 blocks, company-specific insight | Fixed paras 1 and 3, theme-matched para 2 |
-| Emails 2/3 | Fixed templates | Personalized, drafted at due time |
-| Email 4 | Semi-templated, new insight | Fully fixed template |
-| LinkedIn reminder | Yes | No, already connected |
-
-If Calvin's phrasing points one way but the data points the other, **say so and ask.** The worst
-failure in this system is sending a first-contact opener to a founder who has already had four
-emails.
+The worst failure in this system is sending a first-contact opener to a founder who has already
+had a full cadence. If Calvin's phrasing and the data disagree, **say so and ask.**
 
 ## Owner Gate
 
@@ -142,21 +129,36 @@ headcount: [approximate, if known]
 market: [the market to sweep Granola on, e.g. "industrial distribution", "application security"]
 market_patterns:
   - pattern: [how companies in this market get bought, adopted or expanded. Generalized.]
-    failure_mode: [the contrast. "The ones that stall..."]
+    failure_mode: [what makes adoption stall in this market. Research input only, never copy.]
   - [2-3 total. Empty if the market is not covered in Calvin's calls.]
 founder_thesis: [the founder's own explanation of why this problem exists and why existing tools
                 miss it, from their blog, launch post, podcast or docs. Paraphrased in plain words,
                 never quoted. Blank if none found.]
 incumbent_design: [what the incumbent tools in this workflow were originally built for, and the
                   assumption that no longer holds. Blank if unclear.]
+customer_workflow: [ONE specific buyer and ONE job, start to finish. What they do today, which
+                   people and tools do it, where the company comes in, what changes after they buy.]
+alternatives: [what the credible alternatives actually do for that same job: the software the buyer
+              already has, building it in-house or with Claude, doing it by hand, specialist tools.
+              Name them and say what each already handles, from their docs or product pages. Then
+              the situation where this company earns its place, or "unverified".]
+buyer_gain: [what the buyer gains beyond time saved: work they skip today, business they turn
+            down, money they lose, or a decision they make with incomplete information.]
+expansion_path: [what doing the first job gives the company that makes the next job easier
+                (workflow position, trust, reusable setup, records of what worked, data that was
+                spread across tools), or the market change that makes it more necessary. Blank if
+                there's no evidence.]
+heard_source: [whether Calvin's Granola calls or Affinity notes actually back the pain point
+              (market + yes/no). Decides whether Block 2 can say "as we've heard".]
 research_grade: [A = a usable market pattern plus a primary source read. B = one of the two.
-                 C = neither, only Harmonic deltas. Do NOT draft on a C; surface it to Calvin.]
+                 C = neither, only Harmonic deltas. Do NOT draft on a C; surface it to Calvin.
+                 Any grade needs `alternatives` checked.]
 ```
 
 `trigger` and `headcount` are context for Calvin, **not** material for the email. Never lead
 Block 2 with either.
 
-**The subagent MUST NOT return:** founder's career history, prior companies, prior exits, education (unless shared school with Calvin), LinkedIn summary, job titles at previous companies, quotes from press, website copy, technical product descriptions.
+**The subagent MUST NOT return:** founder's career history, prior companies, prior exits, education (unless shared school with Calvin), LinkedIn summary, job titles at previous companies, quotes from press, website copy, jargon-heavy technical product descriptions. (A plain-English account of how the product does the job, and what competitors already do, is required for `customer_workflow` and `alternatives`.)
 
 ### Step 2: Draft Email
 
@@ -188,72 +190,129 @@ The greeting can be personalized. If someone on the team has SPOKEN to the compa
 
 This is the only variable block. Blocks 1 and 3 are fixed; all content goes here.
 
-**Talk track since 2026-10-17 (Calvin).** Block 2 is three fixed sentences with one variable
-one-liner: "we've been spending a ton of time in the [market] space and came across [company] as
-part of that work. i think you guys are addressing a very real pain point [one-liner], as we learned
-through our conversations with [who]. i think we'd be a great fit for you guys given our work in the
-space and given the stage you guys are at." No closing question. Full rules at the top of
-`references/block2-spec.md`. **The whole email is in normal sentence case** (since 2026-11-11; it was all lowercase from 2026-10-17): capitalize sentence starts, "I", names, company names and acronyms.
+**Structure (fixed, since December 2026).** Four sentences, sometimes five:
 
-**Read `references/block2-spec.md` in full on every invocation, before drafting.** It is the
-spec for this block: research, the angle table, shape (2 to 4 sentences, 35 to 95 words), banned
-stems, the recent-output check, fail-closed rules, the output format, and the gold and anti
-examples drawn from the openers founders actually replied to. Run
-`node scripts/block2_check.js "<paragraph>"` before the draft goes to Superhuman. It flags the
-mechanical failures and prints the last 5 Block 2s to compare against.
+> We've been spending a ton of time across [market] and came across [Company] as part of that
+> work. I think you guys are addressing a very real pain point as we've heard [one concrete pain].
+> Ultimately, I see the bigger vision here being [what becomes possible for the customer]. I think
+> we'd be a great fit given your stage and our focus in the space.
 
-**Draft from Calvin's real openers, not from the rules (2026-10-12).** Run
-`node scripts/winners.js --market "<market>" --about "<what_they_do>"` first. It prints the
-closest verbatim Block 2s founders replied to, from `references/opener-corpus.jsonl` (394
-openers, May 18 to Oct 8). Write 3 variants, each modeled on a named winner, and run each
-through `block2_check.js --site research/<slug>-site.txt`, which now also flags voice failures
-(abstract payoff nouns, narrator adverbs, aphorism endings, "it's not X, it's Y") and phrases
-lifted from the homepage. Show Calvin the 3 variants with a pick, and log them with
-`node scripts/block2_edits.js --log`. Weekly, run `node scripts/block2_edits.js --report`
-to compare logged drafts with what actually went out, and fold the edits Calvin repeats into
-the spec.
+The whole email is in normal sentence case. No closing question. The structure does not change.
+The content does: the paragraph should show Calvin has thought about why a customer would actually
+buy the product and why the company's starting point leads somewhere bigger.
 
-The four-move structure below is **retired for Email 1 Block 2** (rebuilt 2026-10-08, after the
-Aug 17 to 31 batch on that template drew a 13% Email 1 reply rate). It still drives the other
-three slots.
+Variations Calvin uses: "We've spent a lot of time across [market]..."; "I had a chance to read
+some of your blogs and think you guys are addressing a very real pain point" (only if you actually
+read them); "I think the bet you guys are making is that..." when the company is a bet on how a
+market will change (Monid); an optional sentence on what changes for the buyer before the vision
+(IndustrialMind); "What I find interesting about [Company] is that..." in place of the vision
+opener. The fit line is always verbatim. Usually 75 to 125 words.
 
-#### Four-move pattern structure (Email 4 paragraph 2, Round 2 Emails 2 and 3 only)
+##### How to get to the paragraph (do this before writing a word)
 
-See "Market Pattern Insights" below for the sourcing and the hard rules.
+Use **one real customer example** and keep it the whole way through.
 
-1. **Earned position.** "We've been spending a lot of time in [market]" — establishes you have
-   a view without proving anything.
-2. **The pattern.** What you have observed about how companies in this market actually get
-   bought, adopted, or expanded. A pattern, not a fact.
-3. **The failure mode.** The contrast. "The ones that stall..." This is the hook, because it
-   implies knowledge you have not fully shared.
-4. **The company tie-in.** "I think [Company] is interesting though because [the specific thing
-   they do], and [why that puts them on the right side of the pattern]."
+1. **Follow one customer workflow.** Pick a specific buyer and one job, start to finish. What do
+   they do today, which people and tools do it, where does the startup come in, what is different
+   after they buy?
+2. **Give the existing solution its best shot.** Why can't the buyer use the software they already
+   have, build it with Claude, keep doing it by hand, or buy a specialist tool? Check what the
+   credible alternatives actually do. If an incumbent handles the simple case, find the situation
+   where the startup earns its place (SolidWorks already updates a drawing when a dimension
+   changes, so Adam earns its place on a whole change that touches several parts; cameras can
+   already check for four bolts on a stable line, so Bucket earns its place on a line running lots
+   of variants). If the advantage is still an assumption, write it as Calvin's read or a bet.
+3. **Find what the customer gains beyond time saved.** What work are they skipping, what business
+   are they turning down, where are they losing money, which decision are they making with
+   incomplete information? Tie it to the company's approach. "Teams can try designs they would've
+   skipped" beats "engineers can iterate faster."
+4. **Build the vision from the first thing customers buy.** What does doing that first job give the
+   company that makes the next job easier: a place in the workflow, trust, reusable setup, records
+   of what worked, information that was spread across tools? Explain the link in plain English.
+   Sometimes the stronger thesis is that customers can now do something they used to skip, or that
+   a market change makes the product more necessary. Use whichever fits.
 
-Move 4 is not optional. A pattern with no tie-in reads as a generic market take and is the most
-common failure of this block. Naming what the company **does** is correct and expected. What is
-banned is leading with their metrics, funding, headcount, traffic, or a press quote.
+If steps 2 to 4 can't be answered from evidence, research more or tell Calvin what's missing.
 
-**Example (Pensar):** "We've been spending a lot of time in security testing and the pattern we
-keep seeing is that the products that land run alongside the incumbent scanners, while the ones
-that stall need a new budget line to exist before they can prove anything. I think Pensar is
-interesting though because selling a verified fix rather than another report means you can come
-out of the pentest budget that's already approved, which is usually the path of least resistance
-into a security team."
+##### Voice rules
 
-**Example (Vimes):** "We've been spending a lot of time in public safety software and the pattern
-we keep seeing is that a compliance requirement gets you in the door, but the account only gets
-big when the same system starts carrying the operational work around it. The ones that stall treat
-the mandate as the whole product. I think Vimes is interesting though because routing a case
-between police, CPS, schools and an advocacy center means you end up holding the one timeline none
-of those agencies can see on their own, and that's the part that's hard to displace later."
+- One customer, one job, one moment. Not a list of tasks.
+- **"As we've heard" only with a real source** (Granola calls, Affinity notes, or Calvin). Otherwise
+  "my read is" or "what stood out to me is".
+- The vision is one sentence that names an outcome for the customer ("find a design that runs
+  cooler or uses less material", "roll out to hundreds of sites without building new safety
+  tests"). Never "the default way...", "the X every Y runs on", "the standard every...", "the AI
+  copilot every...". Calvin rejected every draft that ended that way.
+- Fact-check every market claim. Never say an industry "lacks" something without checking the
+  incumbents (Layer 9: gaiia, Sonar and Splynx already run much of an ISP's business).
+- An analogy is fine if it explains what changes (Adam kept Cursor). Use a real portfolio
+  connection, conversation, or something the founder wrote when it makes the note more specific.
+- Plain English, words Calvin would say on a call. Nothing corny. No dashes, colons, semicolons,
+  metrics, funding, or homepage phrases.
+- When Calvin gives his own draft for a targeted revision, keep what he's happy with and return
+  the full revised paragraph.
 
-**If no market pattern is available** (see the coverage note below), fall back to a thesis-level
-structural insight about the company drawn from the matched investment theme. Do not invent a
-pattern, and do not fabricate having spent time in a market.
+##### Calvin's feedback, and what to do
 
-For Email 1 Block 2, the market pattern is research input, not a template. Use it to understand
-the mechanism, then write to `references/block2-spec.md`.
+| He says | Do this |
+|:-|:-|
+| "Too rudimentary", "what's the ROI?" | Revisit the customer's economics and what changes in practice. |
+| "That just describes what they do" | Say what becomes possible if the product works and adoption spreads. |
+| "That's not the vision" | Revisit the thesis, especially why the first product leads to the next. |
+| "That doesn't sound like me" | Keep the argument, cut abstractions, shorten the sentence. |
+| "Why can't they just use X?" | That's step 2. Check what X does and where the company earns its place. |
+
+##### Annotated examples
+
+- **Navier.** Original: engineers skip checks because setup eats days. Pushback: "the business
+  will still be able to function normally... too rudimentary." Sent: setup takes so long that teams
+  commit to the first design that passes, with better options untested, so the vision is finding a
+  design that runs cooler or uses less material. *Changed: the pain became the decision the old
+  process forces, and the payoff became a better part, not saved time.*
+- **Bucket.** Original vision: "inspection that's set up straight from the CAD file on every line."
+  Pushback: "why can't the factory just tell its existing camera software to look for four bolts?"
+  and "still just describes what bucket does today." Sent: the pain is re-setting camera checks for
+  every new part on a high-mix line, and the vision is launching a part across several factories to
+  the same standard from the first run, "because the checks travel with the design." *Changed: gave
+  the incumbent its best shot, found where Bucket earns its place, made the vision an outcome.*
+- **Bernard.** Original vision: "the AI front office every home service business runs on."
+  Pushback: "why does that wedge allow them to expand later on." Sent: answering calls is the reason
+  to bring Bernard in, and once shops trust it to book the job it's in the path of parts, dispatch
+  and getting paid. *Changed: explains the order of adoption instead of naming the end state.*
+- **Monid.** Pushback: "why can't i just connect claude to exa and apollo directly?" and "it's
+  essentially a bet on what the future will look like." Sent: "I think the bet you guys are making
+  is that as agents take on more work end to end, they'll have to figure out which tools they need
+  along the way." *Changed: sentence 2 became the bet itself.*
+- **Layer 9.** Pushback: "is there not an operating system for ISPs?" There is (gaiia, Sonar,
+  Splynx). The sent email still said the industry lacks one, so don't copy that. Defensible
+  version: "ISPs run their day through Layer 9 because it gives them one place to see what's
+  happening across the tools they already use and act on it."
+
+All 16 December examples with Calvin's full feedback are in `references/block2-examples-dec2026.md`.
+For more voice references, read Calvin's sent first-touch emails in Gmail under Company Outreach,
+Pending Response and Responded, and their replies. Gmail is read-only for this.
+
+##### Output and checks
+
+Run `node scripts/block2_check.js --site research/<slug>-site.txt "<paragraph>"`. Any FAIL line
+means rewrite. Also run the swap test (still true with a competitor's name? too generic) and fail
+closed on research grade C. Show Calvin the paragraph with short notes so he can push back on the
+argument, not just the wording:
+
+```
+[paragraph]
+
+How I got there
+- Buyer and job:
+- Why not [best alternative]:
+- What they gain:
+- Why the first job leads to more:
+- "As we've heard" source:
+- My read, not verified:
+```
+
+Log it with `node scripts/block2_edits.js --log <slug> <file.json>`. The Oct 17 talk track, the
+3-variant process and `winners.js` are retired for Email 1.
 
 #### Block 3: Close (FIXED, updated 2026-08-17)
 
@@ -285,17 +344,8 @@ as an added sentence, but the close itself stays as written.
 
 ### Market Pattern Insights
 
-Where the middle-block content comes from. **This applies to exactly four slots:**
-
-| Engine | Slot |
-|---|---|
-| Round 1 | Email 1, Block 2 (as research input, written to `references/block2-spec.md`) |
-| Round 1 | Email 4, paragraph 2 (weighted to the GTM pattern) |
-| Round 2 | Email 2 |
-| Round 2 | Email 3 |
-
-Round 1 Emails 2 and 3 stay fixed templates. Round 2 Email 1 keeps its theme-matched thesis and
-Round 2 Email 4 stays fixed. Do not apply this to those.
+Where the middle-block content comes from. **This applies to one slot:** Round 1 Email 1, Block 2, as
+research input written to the Block 2 rules above. Emails 2 and 3 are fixed templates.
 
 #### Sourcing: sweep Granola, matched on market
 
@@ -373,22 +423,21 @@ b) Write an input file (e.g. `_new.json`) as an array of objects:
   "thread_id": "1a010f19835b58b6",
   "message_id": "1a010f19835b58b6",
   "prior_check": "no prior Telescope interaction on record",
-  "opener_html": "<div>the Email 1 that actually went out</div>",
-  "p2": "the Email 4 paragraph-2 insight (see Email 4 below)"
+  "opener_html": "<div>the Email 1 that actually went out</div>"
 }]
 ```
 
    `alt_domain` and `subject_override` are optional. Subject defaults to
-   `Telescope <> [Company] Intro`. Emails 2 and 3 are generated from the fixed templates;
-   only `p2` needs writing. Store the real opener in `opener_html` so "what did we actually
+   `Telescope <> [Company] Intro`. Emails 2 and 3 are generated from the fixed templates.
+   Store the real opener in `opener_html` so "what did we actually
    say" never requires a mailbox dig.
 c) `node scripts/new_cadence.js _new.json` to report, read it, then `--apply`.
-   Dates come out as Day 0/+2/+7/+12 automatically. The script refuses a company that
+   Dates come out as Day 0/+2/+7 automatically. The script refuses a company that
    already has a live sequence, and a database trigger refuses to open a sequence against
    anyone who has ever written back.
 d) Git add, commit, and push `followups.json` — the scheduler reads the remote copy.
 e) Create LinkedIn calendar reminder (Step 5)
-f) Tell Calvin: "Cadence opened. Email 2 on [date], Email 3 on [date], Email 4 on [date]."
+f) Tell Calvin: "Cadence opened. Email 2 on [date], Email 3 on [date]."
 
 ### Step 5: LinkedIn Integration
 
@@ -400,7 +449,7 @@ Create Google Calendar event:
 
 Suggested note: "Hey [Name] — just sent you a note about [Company]. Would love to connect here too."
 
-Full cadence: Day 0 Email 1 + LinkedIn, Day 2 Email 2, Day 7 Email 3, Day 12 Email 4.
+Full cadence: Day 0 Email 1 + LinkedIn, Day 2 Email 2, Day 7 Email 3. There is no Email 4 in Round 1 (removed 2026-12-15).
 
 ## Follow-up Emails
 
@@ -413,56 +462,6 @@ Follow-ups are reply-threaded. No sign-off on any (Superhuman handles it).
 ### Email 3 (+7 days) — FIXED TEMPLATE
 
 > Hey [First Name] - following up - how have you been thinking about your next raise? I really like what you're building at [Company] and would love to develop a relationship ahead of any future fundraise. We like getting to know founders and developing the relationship to make sure it's a good fit for both parties. However, LMK if I'm off the mark here - would love to get your thoughts regardless.
-
-### Email 4 (+12 days) — SEMI-TEMPLATED
-
-Four paragraphs. Paragraphs 1, 3, and 4 are fixed. Paragraph 2 is a NEW insight (different from Email 1) about the company plus how Telescope can specifically help.
-
-**Paragraph 1 (fixed):**
-> Hey [First Name] - hope you've been well. Wanted to follow up again because I'm confident that we can be valuable in what you're building.
-
-**Paragraph 2 (variable — a GTM pattern + Telescope value-add):**
-
-Use the four-move pattern structure (above, under Block 2), but **weighted to the GTM pattern** rather than to the
-product: how companies in this market land, convert pilots, expand accounts, or stall. It must be
-a different pattern from the one used in Email 1, since paragraph 3 already carries the
-Telescope-can-help line. Same sourcing and confidentiality rules as "Market Pattern Insights".
-
-Example (GTM-weighted): "We've been spending a lot of time in industrial distribution and the
-thing that decides these deals is almost never the demo, it's whether a buyer can watch it run on
-their own RFQs first. The teams that lead with a polished demo tend to stall in evaluation. I
-think you're set up well for that because the quoting workflow is easy to prove on a customer's
-own inbox before anyone has to commit to anything."
-
-Older example, kept for tone reference only (predates the pattern structure): "I think Grantd is
-solving a clear pain point for RIAs by helping them deliver scalable equity compensation advice to
-clients with growing exposure to RSUs and equity grants. Over time, the data and workflow layer
-could also support a broader enterprise platform for helping employees manage their equity."
-
-**Paragraph 3 (fixed):**
-> This is a pattern we're really familiar with - helping software and AI companies accelerate GTM once they have a strong initial wedge, while using our operations team to expand the product into a broader platform. Telescope was built around Mickey's experience at Sequoia helping Seed and Series A companies scale beyond the early stage.
-
-**Paragraph 4 (fixed):**
-> I'm not sure how you're thinking about fundraising, but I'd love to connect ahead of time and start building a relationship. We think about these partnerships over multiple years and really value working with high-quality folks. I'm happy to reach out later if it works better, but LMK your thoughts.
-
-## Restart Outreach (Round 2)
-
-Everything above describes Round 1 for a company never contacted before. Companies whose first
-cadence went cold get a **second cadence**, which Calvin curates manually from his Affinity
-Active Outreach view.
-
-Round 2 is a different sequence, not a repeat: **Day 0/+2/+5/+10**, its own subject line
-(`Telescope Intro (Sequoia Spinout) - Let's Chat?`), a fixed Email 4, and an Email 1 whose middle
-paragraph is a theme-matched thesis rather than a company-specific observation.
-
-- Run it with `/restart-outreach <domain>` — see `.claude/commands/restart-outreach.md`
-- Investment themes for the Email 1 insight live in `investment-themes.md`. Load only the one
-  matched theme, never all nine.
-- Research dossiers are cached at `research/<slug>.json` and reused across Emails 1, 2, and 3.
-  One research pass per company per round.
-- Never restart a company that ever replied, and never restart one on the Affinity
-  **Hard-To-Crack** view. That view overlaps Active Outreach, so it must be checked explicitly
-  rather than assumed disjoint.
 
 ## What Runs Where
 

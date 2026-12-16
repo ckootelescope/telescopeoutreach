@@ -60,25 +60,8 @@ select co.name, ct.name founder, ct.email, s.round, s.kind, s.subject,
 
 ## Step 3: Get the body
 
-**Round 1** steps already have `body_html` (fixed templates). Send it exactly as stored.
-
-**Round 2** Emails 2 and 3 are personalized and written at due time. If `body_html` is null:
-
-1. Read `research/<slug>.json`. If the dossier is missing, leave the step alone, tell Calvin,
-   and move on. Do **not** research from scratch inside this run.
-2. Draft per the "Drafting Emails 2 and 3" section of `.claude/commands/restart-outreach.md`.
-   The dossier is at most 10 days old, so do not re-research.
-3. Round 2 Email 3 is **3 to 4 sentences, 250-310 characters**: lead with a concrete item
-   from `recent_signals`, connect it to the matched theme, then ask directly how they are
-   thinking about their next raise.
-4. If `recent_signals` is empty or contains `undefined` entries, lead with a concrete product
-   or workflow artifact instead, and tell Calvin which companies had no usable signal. Never
-   lead with a negative signal such as a headcount decline.
-5. Write the generated HTML onto `step.body_html` so it becomes a permanent record.
-
-Tone rules are the same as Email 1 and are non-negotiable: "I think" hedging, mundane
-specifics, no em dashes, no flattery, no jargon, and **never a fabricated conversation**
-("I was chatting with X and it made me think of you"). Calvin cannot back those up.
+Every step already has `body_html` (Round 1 Emails 2 and 3 are fixed templates). Send it exactly
+as stored. Round 2 was removed on 2026-12-15, so there are no personalized steps to write here.
 
 ## Step 4: Create the Superhuman draft
 
@@ -151,7 +134,6 @@ have been waiting unsent for more than a few days.
   console replace it.
 - Weekly figures are views, not stored rows. A new week needs no rollover; it fills in as the
   week's sends and replies get recorded in Step 1.
-- Round 1 runs Day 0/+2/+7/+12. Round 2 runs Day 0/+2/+5/+10 and is created by
-  `/restart-outreach`.
+- Round 1 runs Day 0/+2/+7 (no Email 4 since 2026-12-15). Round 2 was removed on 2026-12-15.
 - If more than 20 steps are due, work in batches of 20 to avoid MCP rate limits, and report
   progress between batches.

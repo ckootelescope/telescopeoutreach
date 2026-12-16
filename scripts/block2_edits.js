@@ -6,7 +6,7 @@
  *   node scripts/block2_edits.js --report [--days 14]        compare logged drafts with the Block 2 that went out
  *
  * The report says which variant Calvin kept (if any), and shows word-level edits when he
- * rewrote it. Edits he makes repeatedly belong in references/block2-spec.md.
+ * rewrote it. Edits he makes repeatedly belong in the Block 2 section of CLAUDE.md.
  */
 const fs = require('fs');
 const path = require('path');

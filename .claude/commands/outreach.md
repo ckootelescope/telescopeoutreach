@@ -16,8 +16,8 @@ Before any research, confirm the company has no history:
      Tell Calvin and stop.
    - Any entry with `status: "pending"` → a cadence is live right now. Tell Calvin the next send
      date and stop.
-   - Only `completed` / `cancelled` / `bounced` entries → this is a **restart**, not net new.
-     Say so and ask whether to run `/restart-outreach <domain>` instead. Do not proceed here.
+   - Only `completed` / `cancelled` / `bounced` entries → this company already had a cadence.
+     It is not net new. Tell Calvin and stop. There is no Round 2 (removed 2026-12-15).
 3. If no entries exist, continue. The Affinity 90-day check in the research step still applies.
 
 This guard exists because the Round 1 opener ("I love what you're building at [Company] and
@@ -40,30 +40,28 @@ Companies). Match on the Website column.
 
 ## Block 2 (Email 1 insight paragraph)
 
-**Since 2026-10-17 Block 2 is Calvin's fixed talk track. Since 2026-11-11 the whole email is in normal sentence case, not lowercase.** See the
-top section of `references/block2-spec.md`. Research still feeds the one variable one-liner. Steps 1
-to 2 below (winners and 3 variants) are retired for Email 1. Still run `block2_check.js` with
-`--site`, and still log the draft.
+**Rebuilt 2026-12-15 from Calvin's December sends.** The structure is fixed (came across them, one
+concrete pain point, the bigger vision, the fit line). The work is in the content. Before drafting,
+read the Block 2 section of `CLAUDE.md` in full, every time. The full set of 16 examples is
+in `references/block2-examples-dec2026.md`. Do not draft Block 2 from memory of an earlier run.
+Normal sentence case throughout.
 
-Before drafting, read `references/block2-spec.md` in full, every time. Do not draft Block 2 from
-memory of an earlier run.
-
-1. Run `node scripts/winners.js --market "<brief.market>" --about "<brief.what_they_do>"` and read
-   every opener it prints. Draft from those, not from the spec's summary.
-2. Write 3 variants, each modeled on a named winner.
+1. Work the four steps in CLAUDE.md with one real customer example: follow one workflow, give the
+   existing solution its best shot, find the gain beyond time saved, and build the vision from the
+   first thing customers buy. The research brief's `customer_workflow`, `alternatives`,
+   `buyer_gain` and `expansion_path` fields feed this. Fill gaps with your own research, not guesses.
+2. Write one paragraph in the fixed structure. Add an alternate vision sentence only if the thesis
+   could reasonably go two ways.
 3. Save the homepage text to `research/<slug>-site.txt`, then run
-   `node scripts/block2_check.js --site research/<slug>-site.txt "<paragraph>"` on each variant.
-   Any FAIL line (mechanical, voice or homepage) means rewrite. Compare to the last 5 Block 2s.
-4. Show Calvin the 3 variants in the spec's Output format, with a pick.
-5. Log them: `node scripts/block2_edits.js --log <slug> <file.json>` with
-   `{"company","domain","variants":[...],"pick":"A"}`.
-6. Build the Superhuman draft with the pick. Calvin can swap in another variant before he sends.
+   `node scripts/block2_check.js --site research/<slug>-site.txt "<paragraph>"`. Any FAIL line
+   means rewrite.
+4. Show Calvin the paragraph with the short "How I got there" notes (CLAUDE.md Output format).
+5. Log it: `node scripts/block2_edits.js --log <slug> <file.json>`.
+6. Build the Superhuman draft. If Calvin pushes back, use the feedback table in CLAUDE.md, and on a
+   targeted revision keep what he's happy with.
 
 ## Steps 1-5
 
 Follow the Round 1 flow in `CLAUDE.md` exactly as written: research subagent producing a Writing
-Brief, three-block email, Superhuman draft, then follow-up scheduling on **Day 0/+2/+7/+12** with
+Brief, three-block email, Superhuman draft, then follow-up scheduling on **Day 0/+2/+7** (no Email 4) with
 subject `Telescope <> [Company] Intro`, plus the LinkedIn calendar reminder.
-
-Do not use the Round 2 subject line, cadence, or templates here. The two rounds are separate
-sequences with separate copy.
