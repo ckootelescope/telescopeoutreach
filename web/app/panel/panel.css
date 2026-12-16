@@ -82,3 +82,31 @@ details.psec > summary .count{margin-left:auto;color:var(--ink);letter-spacing:.
 .phome .bi{grid-template-columns:1fr;gap:8px}
 .phome .escs{grid-template-columns:1fr}
 .pwrap .ok-txt{color:var(--ok)}
+
+/* ---- overview: one-liner, chips, 4-up stats ---- */
+.pone{margin:0;font-size:14px;line-height:1.45;color:var(--ink)}
+.pchips{display:flex;gap:5px;flex-wrap:wrap}
+.pstats{grid-template-columns:repeat(4,1fr) !important}
+.pstats .kpi{padding:9px 10px}
+.pstats .kpi .v{font-size:16px}
+.pstats .kpi .k{font-size:9.5px}
+.plinks{padding:2px 2px 0}
+
+/* ---- buttons: same pill as the app's button, smaller ---- */
+.pbtn{font-family:var(--mono);font-size:10.5px;letter-spacing:.05em;text-transform:uppercase;
+  padding:6px 12px;border:0;border-radius:100px;background:var(--accent-hi);color:#0A2A16;
+  font-weight:700;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center}
+.pbtn:hover{opacity:.88}
+.pbtn.in{background:var(--accent-soft);color:var(--accent);cursor:default}
+.pbtn.ghost{background:transparent;color:var(--ink-2);border:1px solid var(--line-2)}
+.pbtn.stop{background:var(--stop);color:#fff}
+.pstatus{align-items:center}
+.pstatus form{display:contents}
+.pacts{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.pconfirm{display:flex;gap:8px;flex-wrap:wrap;align-items:center;font-size:13px;
+  padding:10px 12px;border:1px solid var(--stop);border-radius:var(--r);background:var(--stop-soft)}
+
+/* ---- result of an action ---- */
+.pflash{margin:0;padding:8px 12px;border-radius:var(--r-sm);font-family:var(--mono);font-size:11px;
+  line-height:1.5;background:var(--ok-soft);color:var(--ok)}
+.pflash.test{background:var(--warn-soft);color:var(--warn)}

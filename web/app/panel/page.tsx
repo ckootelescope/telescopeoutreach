@@ -1,10 +1,13 @@
 import './panel.css';
 import Link from 'next/link';
 import { db } from '@/lib/supabase';
+import { harmonicCompany, type HarmonicCompany } from '@/lib/harmonic';
+import { affinityCompany, type AffinityCompany } from '@/lib/affinity';
 import {
   loadDashboard, longDate, callState, breakInOpen, htcOpen, host,
   CallPrepSection, BreakInSection, EscalateSection, LinkRow,
 } from '../dashboard/sections';
+import { addToCG, cancelSequence } from './actions';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -17,8 +20,9 @@ export const revalidate = 0;
  *   /panel                  Home: the dashboard's three sections
  *   /panel?domain=x.com     that company, tabs Overview | Outreach | Calls
  *
- * Read-only for now (phase 1). Reads go through v_panel_company (db/panel.sql).
- * Harmonic and Affinity arrive once their API keys are set in Vercel.
+ * Reads: v_panel_company (db/panel.sql) for the tracker, lib/harmonic and
+ * lib/affinity for firmographics and CRM state (cached). Writes: ./actions,
+ * each behind a panel_write_switch that starts off.
  */
 
 type Step = {
@@ -40,19 +44,42 @@ type PanelCompany = {
 const TABS = ['overview', 'outreach', 'calls'] as const;
 type Tab = (typeof TABS)[number];
 
+const SUPERHUMAN = 'https://mail.superhuman.com/calvin@telescopepartners.com/thread/';
+
 /** "https://www.Acme.com/pricing" -> "acme.com" */
 const normDomain = (raw?: string) =>
   host(String(raw ?? '').trim().toLowerCase()).split('/')[0].split('?')[0];
 
+const isDate = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v);
+
 /** M/D in Pacific, for a date column ('2026-12-09') or a timestamp. */
 function md(v: string | null | undefined) {
   if (!v) return '';
-  const d = /^\d{4}-\d{2}-\d{2}$/.test(v) ? new Date(v + 'T12:00:00Z') : new Date(v);
-  return d.toLocaleDateString('en-US', {
-    month: 'numeric', day: 'numeric',
-    timeZone: /^\d{4}-\d{2}-\d{2}$/.test(v) ? 'UTC' : 'America/Los_Angeles',
+  return (isDate(v) ? new Date(v + 'T12:00:00Z') : new Date(v)).toLocaleDateString('en-US', {
+    month: 'numeric', day: 'numeric', timeZone: isDate(v) ? 'UTC' : 'America/Los_Angeles',
   });
 }
+
+/** M/D/YY, for anything that may be from another year. */
+function mdy(v: string | null | undefined) {
+  if (!v) return '';
+  return (isDate(v) ? new Date(v + 'T12:00:00Z') : new Date(v)).toLocaleDateString('en-US', {
+    month: 'numeric', day: 'numeric', year: '2-digit', timeZone: isDate(v) ? 'UTC' : 'America/Los_Angeles',
+  });
+}
+
+const daysAgo = (v?: string | null) => (v ? Math.floor((Date.now() - Date.parse(v)) / 864e5) : null);
+
+function money(n?: number) {
+  if (n == null) return '';
+  if (n >= 1e9) return `$${(n / 1e9).toFixed(1).replace(/\.0$/, '')}B`;
+  if (n >= 1e6) return `$${(n / 1e6).toFixed(1).replace(/\.0$/, '')}M`;
+  if (n >= 1e3) return `$${Math.round(n / 1e3)}K`;
+  return `$${n}`;
+}
+
+const stageLabel = (s?: string) =>
+  s ? s.toLowerCase().replace(/_/g, ' ').replace(/\b\w/g, (m) => m.toUpperCase()).replace('Venture Unknown', 'Unknown') : '';
 
 function stepLabel(s: Step) {
   switch (s.status) {
@@ -83,7 +110,8 @@ function seqHeadline(c: PanelCompany) {
   return `${round}: ${s}`;
 }
 
-const gmailThread = (id: string) => `https://mail.google.com/mail/u/0/#all/${id}`;
+const hasOpenSteps = (c: PanelCompany | null) =>
+  !!c && c.steps.some((s) => s.status === 'planned' || s.status === 'drafted');
 
 // ---------------------------------------------------------------- icons
 
@@ -132,10 +160,35 @@ async function Home() {
 
 // ---------------------------------------------------------------- company
 
-function Overview({ c, domain }: { c: PanelCompany | null; domain: string }) {
+type Ctx = { c: PanelCompany | null; h: HarmonicCompany | null; a: AffinityCompany | null; domain: string; tab: Tab };
+
+function Overview({ c, h, a, domain }: Ctx) {
+  const founders = h?.founders ?? [];
+  const trackerFounderListed = c?.founder &&
+    founders.some((f) => f.name.split(' ')[0].toLowerCase() === c.founder!.split(' ')[0].toLowerCase());
+  const lastTouch = [a?.lastInteraction, c?.last_out, c?.last_in].filter(Boolean).sort().pop();
+  const touchDays = daysAgo(lastTouch);
+
   return (
     <>
-      <p className="pnote">Firmographics, Affinity status and funding appear here once Harmonic and Affinity are connected.</p>
+      {h?.oneLiner && <p className="pone">{h.oneLiner}</p>}
+      <div className="pchips">
+        {h?.location && <span className="pill">{h.location}</span>}
+        {a?.tpStatus && <span className="pill r1">{a.tpStatus}</span>}
+        {a?.tpOwners.map((o) => <span key={o} className="pill">{o}</span>)}
+        {a && a.duplicates > 0 && <span className="pill stop">{a.duplicates + 1} Affinity records</span>}
+      </div>
+
+      {h ? (
+        <div className="kpis pstats">
+          <div className="kpi"><span className="k">Stage</span><span className="v">{stageLabel(h.stage) || '–'}</span></div>
+          <div className="kpi"><span className="k">Raised</span><span className="v">{money(h.raised) || '–'}</span></div>
+          <div className="kpi"><span className="k">Founded</span><span className="v">{h.founded ?? '–'}</span></div>
+          <div className="kpi"><span className="k">Headcount</span><span className="v">{h.headcount ?? '–'}</span></div>
+        </div>
+      ) : (
+        <p className="pnote">Harmonic has no record for {domain}.</p>
+      )}
 
       <details className="psec" open>
         <summary>Outreach<span className="count">{c ? seqHeadline(c) : 'none'}</span></summary>
@@ -150,56 +203,105 @@ function Overview({ c, domain }: { c: PanelCompany | null; domain: string }) {
               </dl>
             </>
           ) : (
-            <p className="dim">Never contacted from the tracker. {c ? '' : `${domain} is not in the tracker.`}</p>
+            <p className="dim">No cadence in the tracker.</p>
           )}
         </div>
       </details>
 
       <details className="psec" open>
-        <summary>Founders<span className="count">{c?.founder ? 1 : 0}</span></summary>
+        <summary>Founders<span className="count">{founders.length || (c?.founder ? 1 : 0)}</span></summary>
         <div className="psec-body">
-          {c?.founder_email ? (
-            <div className="pfounder">
+          {founders.map((f) => (
+            <div className="pfounder" key={f.name}>
               <div>
-                <b>{c.founder || c.founder_email}</b>
-                <div className="mono dim">{c.founder_email}</div>
+                <b>{f.name}</b> <span className="dim">{f.title}</span>
+                {f.schoolMatch && <div><span className="pill ok">{f.schoolMatch}</span></div>}
               </div>
+              <div className="flinks">
+                {f.linkedin && <a href={f.linkedin} target="_blank" rel="noopener noreferrer">LinkedIn</a>}
+                {c?.founder_email && c.founder &&
+                  f.name.split(' ')[0].toLowerCase() === c.founder.split(' ')[0].toLowerCase() &&
+                  <a href={`mailto:${c.founder_email}`}>Email</a>}
+              </div>
+            </div>
+          ))}
+          {c?.founder_email && !trackerFounderListed && (
+            <div className="pfounder">
+              <div><b>{c.founder || c.founder_email}</b> <span className="dim">emailed</span>
+                <div className="mono dim">{c.founder_email}</div></div>
               <div className="flinks">
                 {c.founder_linkedin && <a href={c.founder_linkedin} target="_blank" rel="noopener noreferrer">LinkedIn</a>}
                 <a href={`mailto:${c.founder_email}`}>Email</a>
               </div>
             </div>
-          ) : <p className="dim">No founder on record.</p>}
+          )}
+          {!founders.length && !c?.founder_email && <p className="dim">No founders found.</p>}
         </div>
       </details>
 
       <details className="psec" open>
-        <summary>Telescope history</summary>
+        <summary>Telescope history
+          <span className="count">
+            {touchDays == null ? 'no contact' : touchDays < 90
+              ? <b className="warn-txt">touched {touchDays}d ago</b> : `last ${touchDays}d ago`}
+          </span>
+        </summary>
         <div className="psec-body">
+          {a?.within90 && (
+            <p className="pnote warn-txt">
+              Affinity shows an interaction in the last 90 days. Per CLAUDE.md, stop and check before new outreach.
+            </p>
+          )}
           <dl className="pkv">
+            <dt>Affinity</dt>
+            <dd>{a ? <>{a.lastInteraction ? `last interaction ${mdy(a.lastInteraction)}` : 'no interactions'}
+              {a.lastMeeting && <>, met {mdy(a.lastMeeting)}</>}
+              {a.nextMeeting && <>, <b>next meeting {mdy(a.nextMeeting)}</b></>}</>
+              : <span className="dim">not in Affinity</span>}</dd>
+            {a?.lastNote && <><dt>Last note</dt><dd>{mdy(a.lastNote.at)}: <span className="dim">{a.lastNote.text}</span></dd></>}
+            <dt>Last out</dt><dd>{c?.last_out ? mdy(c.last_out) : <span className="dim">none</span>}</dd>
+            <dt>Last in</dt>
+            <dd>{c?.last_in ? <b className="ok-txt">{mdy(c.last_in)}</b> : <span className="dim">never replied</span>}</dd>
             <dt>Prior check</dt>
             <dd>
               {c?.prior_verdict
                 ? <><span className={`pill ${c.prior_verdict === 'clear' ? 'ok' : 'stop'}`}>{c.prior_verdict}</span>{' '}
-                    <span className="dim">{c.prior_source} {md(c.prior_checked_on)}</span>
-                    {c.prior_detail && <div className="dim">{c.prior_detail}</div>}</>
-                : <span className="dim">Not checked</span>}
+                    <span className="dim">{c.prior_source} {mdy(c.prior_checked_on)}</span></>
+                : <span className="dim">none recorded</span>}
             </dd>
-            <dt>Last out</dt><dd>{c?.last_out ? md(c.last_out) : <span className="dim">none</span>}</dd>
-            <dt>Last in</dt>
-            <dd>{c?.last_in ? <b className="ok-txt">{md(c.last_in)}</b> : <span className="dim">never replied</span>}</dd>
           </dl>
-          <LinkRow domain={domain} />
         </div>
       </details>
+
+      {h && (
+        <details className="psec">
+          <summary>Funding<span className="count">{money(h.raised) || 'none public'}</span></summary>
+          <div className="psec-body">
+            <dl className="pkv">
+              {h.lastRoundAt && <><dt>Last round</dt><dd>{money(h.lastRoundAmount)} {stageLabel(h.stage)}, {mdy(h.lastRoundAt.slice(0, 10))}</dd></>}
+              {h.investors.length > 0 && <><dt>Investors</dt><dd>{h.investors.join(', ')}</dd></>}
+            </dl>
+          </div>
+        </details>
+      )}
+
+      <div className="flinks plinks">
+        <a href={`https://${domain}`} target="_blank" rel="noopener noreferrer">{domain}</a>
+        {a && <a href={a.url} target="_blank" rel="noopener noreferrer">Affinity</a>}
+        {h && <a href={h.url} target="_blank" rel="noopener noreferrer">Harmonic</a>}
+        {h?.linkedin && <a href={h.linkedin} target="_blank" rel="noopener noreferrer">LinkedIn</a>}
+        <a href={`https://mail.google.com/mail/u/0/#search/${encodeURIComponent(domain)}`} target="_blank" rel="noopener noreferrer">Gmail</a>
+      </div>
     </>
   );
 }
 
-function Outreach({ c }: { c: PanelCompany | null }) {
+function Outreach({ c, domain, confirm }: Ctx & { confirm: boolean }) {
   if (!c?.sequence_id) {
     return <div className="panel"><div className="empty">No outreach on record for this company.</div></div>;
   }
+  const open = hasOpenSteps(c);
+  const draft = c.steps.find((s) => s.status === 'drafted' && s.thread_id);
   return (
     <section>
       <h2>{seqHeadline(c)}<span className="count">{c.replied ? 'replied' : 'no reply'}</span></h2>
@@ -214,12 +316,34 @@ function Outreach({ c }: { c: PanelCompany | null }) {
               <div className="why">{stepLabel(s)}</div>
             </div>
             <div className="flinks">
-              {s.thread_id && <a href={gmailThread(s.thread_id)} target="_blank" rel="noopener noreferrer">Thread</a>}
+              {s.thread_id && <a href={SUPERHUMAN + s.thread_id} target="_blank" rel="noopener noreferrer">Thread</a>}
             </div>
           </div>
         ))}
       </div>
       <p className="note">{whyLine(c)}</p>
+
+      <div className="pacts">
+        {draft && (
+          <a className="pbtn" href={SUPERHUMAN + draft.thread_id} target="_blank" rel="noopener noreferrer">
+            Open draft (E{draft.step_no})
+          </a>
+        )}
+        {open && !confirm && (
+          <Link className="pbtn ghost" href={`/panel?domain=${encodeURIComponent(domain)}&tab=outreach&confirm=cancel`}>
+            Cancel cadence
+          </Link>
+        )}
+        {open && confirm && (
+          <form action={cancelSequence} className="pconfirm">
+            <input type="hidden" name="domain" value={domain} />
+            <input type="hidden" name="tab" value="outreach" />
+            <span>Cancel every open step for {c.company}?</span>
+            <button type="submit" className="pbtn stop">Yes, cancel</button>
+            <Link className="pbtn ghost" href={`/panel?domain=${encodeURIComponent(domain)}&tab=outreach`}>No</Link>
+          </form>
+        )}
+      </div>
     </section>
   );
 }
@@ -228,28 +352,46 @@ function Calls() {
   return <div className="panel"><div className="empty">Call prep and call logging arrive in phase 4.</div></div>;
 }
 
-async function Company({ domain, tab }: { domain: string; tab: Tab }) {
-  const { data } = await db().from('v_panel_company').select('*').eq('domain', domain).maybeSingle();
+async function Company({ domain, tab, note, confirm }: { domain: string; tab: Tab; note?: string; confirm: boolean }) {
+  const [{ data }, h, a] = await Promise.all([
+    db().from('v_panel_company').select('*').eq('domain', domain).maybeSingle(),
+    harmonicCompany(domain),
+    affinityCompany(domain),
+  ]);
   const c = data as PanelCompany | null;
-  const name = c?.company ?? domain;
+  const name = c?.company ?? h?.name ?? a?.name ?? domain;
   const q = (t: Tab) => `/panel?domain=${encodeURIComponent(domain)}${t === 'overview' ? '' : `&tab=${t}`}`;
+  const ctx: Ctx = { c, h, a, domain, tab };
 
   return (
     <div className="pwrap">
       <Bar domain={domain} home={false} />
       <div className="pco">
-        <div className="ptile" aria-hidden>{name.slice(0, 1).toUpperCase()}</div>
+        <div className="ptile" aria-hidden>
+          {h?.logo ? <img src={h.logo} alt="" /> : name.slice(0, 1).toUpperCase()}
+        </div>
         <div>
           <div className="nm">{name}</div>
           <div className="dm"><a href={`https://${domain}`} target="_blank" rel="noopener noreferrer">{domain}</a></div>
         </div>
         <div className="pstatus">
+          {a?.inCG ? (
+            <span className="pbtn in">In CG Companies</span>
+          ) : (
+            <form action={addToCG}>
+              <input type="hidden" name="domain" value={domain} />
+              <input type="hidden" name="tab" value={tab} />
+              <input type="hidden" name="name" value={name} />
+              <button type="submit" className="pbtn">Add to CG Companies</button>
+            </form>
+          )}
           {c?.sequence_status === 'active' && <span className="pill r1">cadence live</span>}
           {c?.replied && <span className="pill ok">replied</span>}
-          {c && !c.sequence_id && <span className="pill">in tracker, no cadence</span>}
           {!c && <span className="pill">not in tracker</span>}
         </div>
       </div>
+
+      {note && <p className={`pflash${/^Test mode/.test(note) ? ' test' : ''}`}>{note}</p>}
 
       <nav className="ptabs">
         {TABS.map((t) => (
@@ -257,8 +399,8 @@ async function Company({ domain, tab }: { domain: string; tab: Tab }) {
         ))}
       </nav>
 
-      {tab === 'overview' && <Overview c={c} domain={domain} />}
-      {tab === 'outreach' && <Outreach c={c} />}
+      {tab === 'overview' && <Overview {...ctx} />}
+      {tab === 'outreach' && <Outreach {...ctx} confirm={confirm} />}
       {tab === 'calls' && <Calls />}
     </div>
   );
@@ -267,10 +409,12 @@ async function Company({ domain, tab }: { domain: string; tab: Tab }) {
 export default async function Panel({
   searchParams,
 }: {
-  searchParams: Promise<{ domain?: string; tab?: string }>;
+  searchParams: Promise<{ domain?: string; tab?: string; note?: string; confirm?: string }>;
 }) {
   const sp = await searchParams;
   const domain = normDomain(sp.domain);
   const tab = (TABS as readonly string[]).includes(sp.tab ?? '') ? (sp.tab as Tab) : 'overview';
-  return domain ? <Company domain={domain} tab={tab} /> : <Home />;
+  return domain
+    ? <Company domain={domain} tab={tab} note={sp.note} confirm={sp.confirm === 'cancel'} />
+    : <Home />;
 }

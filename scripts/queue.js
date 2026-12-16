@@ -84,6 +84,31 @@ const HANDLERS = {
     }
     return { summary: 'draft created', draft_id: d.id };
   },
+
+  /**
+   * Cancel a company's live cadence from the side panel. Runs the same script
+   * Calvin would (cancel_sequence.js, Supabase and followups.json together),
+   * then pushes followups.json, because the Daily Follow-up Processor reads the
+   * remote copy and would otherwise draft a step the database thinks is dead.
+   * Only queued once Calvin turns the panel's cancel_sequence writes on.
+   */
+  async cancel_sequence(c, p) {
+    if (!p.domain || !/^[a-z0-9.-]+$/i.test(p.domain)) throw new Error('needs a plain domain');
+    const { execFileSync } = require('child_process');
+    const path = require('path');
+    const root = path.join(__dirname, '..');
+    const out = execFileSync(process.execPath,
+      [path.join(__dirname, 'cancel_sequence.js'), p.domain, p.reason || 'cancelled from the side panel', '--apply'],
+      { cwd: root, encoding: 'utf8' });
+    const git = (...a) => execFileSync('git', a, { cwd: root, encoding: 'utf8' }).trim();
+    if (git('status', '--porcelain', 'followups.json')) {
+      git('-c', 'user.name=telescope-robot', '-c', 'user.email=robot@users.noreply.github.com',
+        'commit', '-m', `[auto] panel: cancel ${p.domain}`, '--', 'followups.json');
+      git('pull', '--rebase', '--autostash', 'origin', 'main');
+      git('push', 'origin', 'HEAD:main');
+    }
+    return { summary: 'cancelled ' + p.domain, log: out.split('\n').slice(-4).join(' | ') };
+  },
 };
 
 async function main() {
