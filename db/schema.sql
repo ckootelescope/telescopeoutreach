@@ -103,14 +103,14 @@ create table if not exists prior_check (
 
 -- ------------------------------------------------------------------- guards
 
--- a sequence cannot go active without all four steps present
+-- a sequence cannot go active without its steps present (3 since 2026-12-15; 4 for older ones)
 create or replace function enforce_sequence_complete() returns trigger as $$
 declare n int;
 begin
   if new.status = 'active' then
     select count(*) into n from step where sequence_id = new.id;
-    if n <> 4 then
-      raise exception 'sequence % cannot be active with % steps (needs 4)', new.id, n;
+    if n not in (3, 4) then
+      raise exception 'sequence % cannot be active with % steps (needs 3)', new.id, n;
     end if;
   end if;
   return new;

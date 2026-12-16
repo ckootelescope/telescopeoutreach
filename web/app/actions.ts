@@ -145,4 +145,5 @@ export async function setFeedItem(formData: FormData) {
       .eq('kind', kind).eq('for_date', forDate).eq('item_key', key);
   }
   revalidatePath('/dashboard');
+  revalidatePath('/panel');
 }

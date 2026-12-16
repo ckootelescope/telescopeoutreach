@@ -61,7 +61,7 @@ Rules:
 1. **One UI, in the web app.** The panel renders `web/app/panel/` inside an iframe. No duplicate UI in the extension. That is how panel and web app stay matched.
 2. **Reads** go through Supabase views or new views in `db/`, the same way the rest of the app does. Add a `v_panel_company` view (company by any domain in `company_domain`, latest sequence, its steps, last inbound `email_event`, latest `prior_check`). Queries live in the database, the page stays a rendering layer.
 3. **Harmonic and Affinity** are called server-side from the route with `HARMONIC_API_KEY` and `AFFINITY_API_KEY` set in Vercel env (Calvin adds them). Cache per domain for a day.
-4. **Claude-powered actions** (Start outreach, Restart, call prep) go iframe `postMessage` to the extension, then the extension sends them to the native host, then `claude -p` runs in the repo root. The web tier never holds the mailbox.
+4. **Claude-powered actions** (Start outreach, call prep) go iframe `postMessage` to the extension, then the extension sends them to the native host, then `claude -p` runs in the repo root. The web tier never holds the mailbox.
 5. **Mailbox or followups.json writes that need no model** (Cancel) are written to `action_queue` for the robot, matching how the web app already handles this. Add the new `kind` to `scripts/queue.js` HANDLERS.
 6. **Auth inside the iframe.** The console cookie is SameSite Lax, so it will not be sent in a cross-site iframe. Add a second cookie, `panel_session`, issued by the same password login, with SameSite None, Secure and Partitioned, valid only for `/panel` and its server actions. Do not loosen `console_session`. Update `middleware.ts` so `/panel` accepts either cookie. The iframe origin must allow framing by `chrome-extension://<id>` (frame-ancestors) and only that.
 
@@ -82,10 +82,11 @@ Style source: import or copy the tokens from `web/app/globals.css` and `web/app/
 |-|-|-|
 | Add to CG Companies | Server action, Affinity REST | `create_list_entry` on list 333624. If TPOwner (field 146557) is empty or not Zack, Claire, Bhargav or Nicole, set TPOwner to Calvin and TPStatus (field 142503) to Pipeline: SQL. Never touch list 15360 (1MasterDB). |
 | Start outreach | Native host job `start_outreach` | Follows CLAUDE.md Round 1 exactly: prior-contact guard (90-day Affinity overlap means STOP and tell Calvin), E1 as a Superhuman draft only, Gmail label "Company Outreach/Pending Response", then `new_cadence.js` in report mode first. Applying is a separate confirm in the panel. |
-| Restart | Native host job `restart_outreach` | Same as `/restart-outreach <domain>`. Never restart a company that ever replied or sits on the Affinity Hard-To-Crack view. |
 | Open draft | Link | Superhuman thread from `step.thread_id` / `draft_id`. |
 | Cancel | `action_queue` kind `cancel_sequence` | Robot runs `cancel_sequence.js` with its apply flag and pushes followups.json. |
 | Call prep, Log a call | Native host jobs (phase 4) | Reuse the founder-call-prep skill and Granola notes. |
+
+No Restart button: Round 2 was removed on 2026-12-15, and Calvin confirmed the panel does not need one. A finished cadence shows "finished, no reply" with no action.
 
 ## 7. Safety rails (non-negotiable)
 
@@ -119,7 +120,7 @@ Work on a branch `panel-extension`. Commit per phase. Do not push or deploy with
 
 **Phase 3. Native host + actions, writes off**
 - `extension/host/os_host.py`, `config.json`, `install.ps1`; Calvin runs install.ps1.
-- Wire Add, Start outreach, Restart, Cancel, Open draft. All log to would_write.jsonl.
+- Wire Add, Start outreach, Cancel, Open draft. All log to would_write.jsonl.
 - Done when: each button on one real company produces the right would-write entry and, for Start outreach, a Superhuman draft that is not sent. Then Calvin turns writes on one action at a time.
 
 **Phase 4. Calls tab**
