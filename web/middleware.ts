@@ -1,32 +1,57 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import { COOKIE, valid } from '@/lib/session';
+import { COOKIE, PANEL_COOKIE, PANEL_EXTENSION_ID, valid } from '@/lib/session';
 
 // Gate every page on a signed session cookie. /login and /api/health stay open:
 // health has to be reachable before you can sign in, or diagnosing a bad
 // configuration would require the very session the configuration prevents.
 const OPEN = ['/login', '/api/health'];
 
+// /panel is iframed by the Chrome extension. It, and /login (which the panel
+// shows when signed out), may be framed by that extension and nothing else.
+const FRAMEABLE = ['/panel', '/login'];
+const isPanel = (path: string) => path === '/panel' || path.startsWith('/panel/');
+
+function withFraming(res: NextResponse, path: string) {
+  if (FRAMEABLE.some((p) => path === p || path.startsWith(p + '/'))) {
+    res.headers.set('Content-Security-Policy',
+      `frame-ancestors 'self' chrome-extension://${PANEL_EXTENSION_ID}`);
+  }
+  return res;
+}
+
 export async function middleware(request: NextRequest) {
   const path = request.nextUrl.pathname;
-  const ok = await valid(request.cookies.get(COOKIE)?.value, process.env.CONSOLE_PASSWORD);
+  const secret = process.env.CONSOLE_PASSWORD;
+  const consoleOk = await valid(request.cookies.get(COOKIE)?.value, secret);
+  // panel_session only ever counts on /panel (and its server actions, which post to /panel)
+  const panelOk = await valid(request.cookies.get(PANEL_COOKIE)?.value, secret, 'panel');
+  const ok = consoleOk || (isPanel(path) && panelOk);
 
   if (OPEN.some((p) => path.startsWith(p))) {
-    if (ok && path.startsWith('/login')) {
+    if (path.startsWith('/login')) {
+      const next = request.nextUrl.searchParams.get('next') ?? '';
       const url = request.nextUrl.clone();
-      url.pathname = '/dashboard';
       url.search = '';
-      return NextResponse.redirect(url);
+      if (isPanel(next.split('?')[0]) && (panelOk || consoleOk)) {
+        return NextResponse.redirect(new URL(next, request.url));
+      }
+      if (consoleOk) {
+        url.pathname = '/dashboard';
+        return NextResponse.redirect(url);
+      }
     }
-    return NextResponse.next();
+    return withFraming(NextResponse.next(), path);
   }
 
   if (!ok) {
     const url = request.nextUrl.clone();
     url.pathname = '/login';
-    url.search = path === '/' ? '' : `?next=${encodeURIComponent(path)}`;
-    return NextResponse.redirect(url);
+    // keep the panel's ?domain= so signing in lands back on the same company
+    const back = isPanel(path) ? path + request.nextUrl.search : path;
+    url.search = path === '/' ? '' : `?next=${encodeURIComponent(back)}`;
+    return withFraming(NextResponse.redirect(url), path);
   }
-  return NextResponse.next();
+  return withFraming(NextResponse.next(), path);
 }
 
 export const config = {

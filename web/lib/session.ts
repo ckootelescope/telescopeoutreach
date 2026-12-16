@@ -13,6 +13,19 @@
  * Uses Web Crypto rather than node:crypto because middleware runs on the edge.
  */
 export const COOKIE = 'console_session';
+
+/**
+ * The Chrome side panel iframes /panel from a chrome-extension:// page, which is
+ * cross-site, so the Lax console cookie is never sent there. panel_session is a
+ * second cookie, issued by the same password login, that is SameSite None,
+ * Secure and Partitioned (keyed to the extension as top-level site). Its
+ * signature is scoped to 'panel', and middleware accepts it only on /panel, so
+ * it cannot stand in for console_session anywhere else.
+ */
+export const PANEL_COOKIE = 'panel_session';
+
+/** The only page allowed to frame /panel. Fixed by the key in extension/manifest.json. */
+export const PANEL_EXTENSION_ID = process.env.PANEL_EXTENSION_ID || 'eemaegmngfofilfnjjknlhpfoincfbdk';
 const DAYS = 30;
 
 const enc = new TextEncoder();
@@ -38,17 +51,17 @@ function sameString(a: string, b: string) {
   return diff === 0;
 }
 
-export async function issue(secret: string): Promise<string> {
+export async function issue(secret: string, scope = ''): Promise<string> {
   const exp = String(Date.now() + DAYS * 864e5);
-  return `${exp}.${await sign(exp, secret)}`;
+  return `${exp}.${await sign(scope + exp, secret)}`;
 }
 
-export async function valid(token: string | undefined, secret: string | undefined) {
+export async function valid(token: string | undefined, secret: string | undefined, scope = '') {
   if (!token || !secret) return false;
   const [exp, sig] = token.split('.');
   if (!exp || !sig) return false;
   if (!Number(exp) || Number(exp) < Date.now()) return false;
-  return sameString(sig, await sign(exp, secret));
+  return sameString(sig, await sign(scope + exp, secret));
 }
 
 export function checkPassword(given: string, expected: string | undefined) {
@@ -60,6 +73,15 @@ export const cookieOptions = {
   httpOnly: true,
   sameSite: 'lax' as const,
   secure: process.env.NODE_ENV === 'production',
+  path: '/',
+  maxAge: DAYS * 24 * 60 * 60,
+};
+
+export const panelCookieOptions = {
+  httpOnly: true,
+  sameSite: 'none' as const,
+  secure: true,          // Chrome accepts Secure cookies on http://localhost too
+  partitioned: true,
   path: '/',
   maxAge: DAYS * 24 * 60 * 60,
 };

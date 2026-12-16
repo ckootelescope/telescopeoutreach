@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Telescope OS options</title>
+  <style>
+    body { font: 14px/1.5 system-ui, "Segoe UI", sans-serif; padding: 24px; max-width: 480px; color: #14161A; }
+    label { display: block; margin: 8px 0; }
+    code { font-size: 12px; }
+    #saved { color: #00A44F; font: 12px ui-monospace, Consolas, monospace; }
+  </style>
+</head>
+<body>
+  <h2>Telescope OS</h2>
+  <p>Which copy of the web app the side panel shows.</p>
+  <label><input type="radio" name="base" value="local"> Local, <code>http://localhost:3123</code> (needs <code>npm run dev -- -p 3123</code> in <code>web/</code>)</label>
+  <label><input type="radio" name="base" value="prod"> Production, <code>telescopeoutreach-tau.vercel.app</code></label>
+  <p id="saved"></p>
+  <script src="shared.js"></script>
+  <script src="options.js"></script>
+</body>
+</html>

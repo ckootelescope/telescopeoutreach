@@ -1,0 +1,41 @@
+{
+  "manifest_version": 3,
+  "name": "Telescope OS",
+  "version": "0.1.0",
+  "description": "Telescope OS side panel: the company on screen, from the outreach tracker, Harmonic and Affinity.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA5FyJnkJ9sp3v/CPptSYYfRpKqL3WeD7Ix/nESlNdlsXAjX7CQbA1Xi38KzfNu+UpR/A96DFIg+D4Grx4fKjaM8KG6r6A9WK4y3plxzTwXUiTc4OUJGsDqsm7C+wLG7Dal2YaSRkfnJFDZi+ZyWKldR36Ae3vEE9z0yOiePzbKrf7CHd/teLrMw1SuzvGBhYdvMNXBgz4MYJ99Dg806Licjmi7miVtUJJE7WL0pus4CQX1ZdlLVHjJFiA9cHPDpGB/UFd4HHnB+bqr9bw4SFSeJHR1kBQEgssAB0KOHanW8PPMg53xkqgWd0ri8PE4D54qwf78b5LbJ+X+8qv6pjg9QIDAQAB",
+  "permissions": [
+    "sidePanel",
+    "storage",
+    "tabs",
+    "scripting",
+    "contextMenus",
+    "nativeMessaging"
+  ],
+  "host_permissions": [
+    "http://localhost:3123/*",
+    "https://telescopeoutreach-tau.vercel.app/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "icons": {
+    "128": "icon.png"
+  },
+  "action": {
+    "default_title": "Telescope OS",
+    "default_icon": "icon.png"
+  },
+  "side_panel": {
+    "default_path": "panel.html"
+  },
+  "options_page": "options.html",
+  "commands": {
+    "search-selection": {
+      "suggested_key": {
+        "default": "Alt+Shift+S"
+      },
+      "description": "Look up the highlighted text (or type a domain) in Telescope OS"
+    }
+  }
+}
