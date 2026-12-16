@@ -1,0 +1,6 @@
+runs/
+state/
+launch.log
+os_host.bat
+com.telescope.os_panel.json
+__pycache__/

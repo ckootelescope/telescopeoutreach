@@ -27,7 +27,7 @@ on:
         type: string
 
 permissions:
-  contents: read
+  contents: write  # queue.js cancel_sequence pushes followups.json (side panel Cancel)
   actions: write   # lets the shift dispatch its successor
 
 concurrency:

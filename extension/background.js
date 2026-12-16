@@ -31,3 +31,64 @@ chrome.commands?.onCommand.addListener((cmd, tab) => {
     .then(([r]) => lookup(r?.result, null))
     .catch(() => lookup("", null)); // chrome:// and the Web Store block scripts: just open search
 });
+
+// ---- Native host: Claude-powered jobs (Start outreach) -----------------------
+// The port lives here, not in the panel page, so a run survives closing the
+// panel. An open native port also keeps this service worker alive.
+// Job state per domain goes in chrome.storage.session.jobs, which panel.js
+// forwards to the /panel iframe.
+const HOST = "com.telescope.os_panel";
+let port = null;
+
+async function setJob(domain, patch) {
+  if (!domain) return;
+  const { jobs = {} } = await chrome.storage.session.get("jobs");
+  jobs[domain] = { ...(jobs[domain] || {}), ...patch, at: Date.now() };
+  await chrome.storage.session.set({ jobs });
+}
+
+function hostPort() {
+  if (port) return port;
+  try {
+    port = chrome.runtime.connectNative(HOST);
+  } catch (e) {
+    port = null;
+    return null;
+  }
+  port.onMessage.addListener((m) => {
+    if (m.type === "job_start") setJob(m.domain, { state: "running", step: "Starting", writes_on: m.writes_on, error: null, summary: null });
+    else if (m.type === "progress") setJob(m.domain, { state: "running", step: m.step });
+    else if (m.type === "job_done") setJob(m.domain, {
+      state: m.ok ? "done" : "failed", step: null, summary: m.summary || null,
+      error: m.error || null, usage: m.usage || null, log: m.log || null, writes_on: m.writes_on,
+    });
+    else if (m.type === "pong") chrome.storage.session.set({ host: { ok: true, ...m, at: Date.now() } });
+  });
+  port.onDisconnect.addListener(async () => {
+    const err = chrome.runtime.lastError?.message || "disconnected";
+    port = null;
+    chrome.storage.session.set({ host: { ok: false, error: err, at: Date.now() } });
+    // anything still running is lost with the host
+    const { jobs = {} } = await chrome.storage.session.get("jobs");
+    for (const [d, j] of Object.entries(jobs)) if (j.state === "running" || j.state === "queued") jobs[d] = { ...j, state: "failed", error: "Helper stopped: " + err };
+    chrome.storage.session.set({ jobs });
+  });
+  return port;
+}
+
+chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
+  if (msg?.type === "start_outreach" && msg.domain) {
+    const p = hostPort();
+    if (!p) { setJob(msg.domain, { state: "failed", error: "Helper not installed. Run extension/host/install.ps1." }); reply({ ok: false }); return; }
+    setJob(msg.domain, { state: "queued", step: "Queued", error: null, summary: null });
+    p.postMessage({ type: "run", job: { kind: "start_outreach", domain: msg.domain } });
+    reply({ ok: true });
+  } else if (msg?.type === "host_ping") {
+    const p = hostPort();
+    if (p) p.postMessage({ type: "ping" });
+    reply({ ok: !!p });
+  } else if (msg?.type === "cancel_run") {
+    port?.postMessage({ type: "cancel" });
+    reply({ ok: true });
+  }
+});

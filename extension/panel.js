@@ -51,8 +51,31 @@ chrome.storage.local.onChanged.addListener((c) => {
   if (c.base) { current = null; followActiveTab(); }
 });
 
-// Messages from the /panel iframe (phase 3 wires actions through here).
+// ---- Bridge between the /panel iframe and the native host (via background.js)
+// iframe -> here:  {source:"telescope-os", type:"start_outreach"|"job_status"|"cancel_run", domain}
+// here -> iframe:  {source:"telescope-os-ext", type:"job", domain, job}
+async function toFrame(msg) {
+  const origin = new URL(await baseUrl()).origin;
+  frame.contentWindow?.postMessage({ source: "telescope-os-ext", ...msg }, origin);
+}
+
+async function sendJob(domain) {
+  const { jobs = {} } = await chrome.storage.session.get("jobs");
+  toFrame({ type: "job", domain, job: jobs[domain] || null });
+}
+
 window.addEventListener("message", async (e) => {
   if (e.origin !== new URL(await baseUrl()).origin) return;
-  console.debug("[telescope-os] message from panel", e.data);
+  const m = e.data || {};
+  if (m.source !== "telescope-os" || !m.domain) return;
+  if (m.type === "start_outreach") chrome.runtime.sendMessage({ type: "start_outreach", domain: m.domain });
+  else if (m.type === "cancel_run") chrome.runtime.sendMessage({ type: "cancel_run" });
+  else if (m.type === "job_status") sendJob(m.domain);
+});
+
+chrome.storage.session.onChanged.addListener((c) => {
+  if (!c.jobs?.newValue) return;
+  for (const [domain, job] of Object.entries(c.jobs.newValue)) {
+    if (JSON.stringify(job) !== JSON.stringify(c.jobs.oldValue?.[domain])) toFrame({ type: "job", domain, job });
+  }
 });
