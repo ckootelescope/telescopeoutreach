@@ -8,6 +8,8 @@ import {
   CallPrepSection, BreakInSection, EscalateSection, LinkRow,
 } from '../dashboard/sections';
 import { addToCG, cancelSequence } from './actions';
+import { StartOutreach } from './start-outreach';
+import { PANEL_EXTENSION_ID } from '@/lib/session';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -110,6 +112,14 @@ function seqHeadline(c: PanelCompany) {
   return `${round}: ${s}`;
 }
 
+/** Why a Start outreach run will likely stop (CLAUDE.md guards), shown before it runs. */
+function startWarning(a: AffinityCompany | null) {
+  if (a?.within90) return 'Affinity shows contact in the last 90 days, so the run will stop and report.';
+  const others = (a?.tpOwners ?? []).filter((o) => o !== 'Calvin');
+  if (others.length && !a?.tpOwners.includes('Calvin')) return `Owner is ${others.join(', ')}, not Calvin. The run will check the pipeline sheet and may stop.`;
+  return undefined;
+}
+
 const hasOpenSteps = (c: PanelCompany | null) =>
   !!c && c.steps.some((s) => s.status === 'planned' || s.status === 'drafted');
 
@@ -202,8 +212,13 @@ function Overview({ c, h, a, domain }: Ctx) {
                 {c.sequences > 1 && <><dt>Cadences</dt><dd>{c.sequences} on record</dd></>}
               </dl>
             </>
+          ) : c?.replied ? (
+            <p className="dim">The founder has written back before. Never cold-email a responder.</p>
           ) : (
-            <p className="dim">No cadence in the tracker.</p>
+            <>
+              <p className="dim">No cadence in the tracker.</p>
+              <StartOutreach domain={domain} extensionId={PANEL_EXTENSION_ID} warn={startWarning(a)} />
+            </>
           )}
         </div>
       </details>

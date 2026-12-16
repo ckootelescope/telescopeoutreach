@@ -110,3 +110,16 @@ details.psec > summary .count{margin-left:auto;color:var(--ink);letter-spacing:.
 .pflash{margin:0;padding:8px 12px;border-radius:var(--r-sm);font-family:var(--mono);font-size:11px;
   line-height:1.5;background:var(--ok-soft);color:var(--ok)}
 .pflash.test{background:var(--warn-soft);color:var(--warn)}
+
+/* ---- Start outreach ---- */
+.pstart{display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+.pconfirm.go{border-color:var(--accent);background:var(--accent-soft)}
+.prun{display:flex;align-items:center;gap:10px;width:100%;padding:8px 12px;border:1px solid var(--line);
+  border-radius:var(--r);background:var(--sunk)}
+.prun .mono{flex:1}
+.pspin{width:12px;height:12px;border-radius:50%;border:2px solid var(--line-2);border-top-color:var(--accent);
+  animation:pspin .8s linear infinite}
+@keyframes pspin{to{transform:rotate(360deg)}}
+.presult{display:flex;flex-direction:column;gap:8px;width:100%}
+.pul{margin:0;padding-left:18px;font-size:12.5px;line-height:1.5}
+.pflash.err{background:var(--stop-soft);color:var(--stop)}
