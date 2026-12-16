@@ -4,11 +4,13 @@ import { db } from '@/lib/supabase';
 import { harmonicCompany, type HarmonicCompany } from '@/lib/harmonic';
 import { affinityCompany, type AffinityCompany } from '@/lib/affinity';
 import {
-  loadDashboard, longDate, callState, breakInOpen, htcOpen, host,
+  loadDashboard, longDate, callState, breakInOpen, htcOpen, host, todayPT,
   CallPrepSection, BreakInSection, EscalateSection, LinkRow,
 } from '../dashboard/sections';
 import { addToCG, cancelSequence } from './actions';
 import { StartOutreach } from './start-outreach';
+import { PrepBrief, LogCall } from './calls';
+import { CallCard, type CallItem } from '../dashboard/call-card';
 import { PANEL_EXTENSION_ID } from '@/lib/session';
 
 export const dynamic = 'force-dynamic';
@@ -363,8 +365,56 @@ function Outreach({ c, domain, confirm }: Ctx & { confirm: boolean }) {
   );
 }
 
-function Calls() {
-  return <div className="panel"><div className="empty">Call prep and call logging arrive in phase 4.</div></div>;
+const OUTCOME: Record<string, string> = { next_meeting: 'next meeting', keep_tracking: 'keep tracking', pass: 'pass' };
+
+/**
+ * Calls tab. Today's brief comes free from the daily Call Prep task (the same
+ * card the dashboard shows). Prep brief and Log a call are host jobs; only the
+ * reviewed call note is ever written, through saveCallLog.
+ */
+async function Calls({ a, domain }: Ctx) {
+  const [{ data: feed }, { data: logs }] = await Promise.all([
+    db().from('os_daily_feed').select('for_date, items').eq('kind', 'call_prep')
+      .order('for_date', { ascending: false }).limit(1).maybeSingle(),
+    db().from('panel_call_log').select('id, meeting_title, meeting_at, outcome, created_at')
+      .eq('domain', domain).order('created_at', { ascending: false }).limit(5),
+  ]);
+  const today = feed && String(feed.for_date).slice(0, 10) === todayPT()
+    ? ((feed.items ?? []) as CallItem[]).find((x) => host(x.links?.website) === domain) : undefined;
+
+  return (
+    <>
+      <section className="psec-flat">
+        <h3>Next call</h3>
+        <p className="dim">
+          {a?.nextMeeting ? <>Next meeting on Affinity: <b>{mdy(a.nextMeeting)}</b></> : 'No upcoming meeting on Affinity.'}
+          {a?.lastMeeting && <> Last met {mdy(a.lastMeeting)}.</>}
+        </p>
+        {today && (
+          <>
+            <p className="pnote">On today's call prep:</p>
+            <div className="calls"><CallCard c={today} next /></div>
+          </>
+        )}
+        <PrepBrief domain={domain} extensionId={PANEL_EXTENSION_ID} hasToday={!!today} />
+      </section>
+
+      <section className="psec-flat">
+        <h3>Log a call</h3>
+        <LogCall domain={domain} extensionId={PANEL_EXTENSION_ID} />
+        {logs && logs.length > 0 && (
+          <ul className="plogs">
+            {logs.map((l) => (
+              <li key={l.id}>
+                <span className="mono">{mdy(l.meeting_at ?? l.created_at)}</span> {l.meeting_title || 'Call'}
+                <span className={`pill${l.outcome === 'pass' ? '' : ' ok'}`}>{OUTCOME[l.outcome] ?? l.outcome}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </>
+  );
 }
 
 async function Company({ domain, tab, note, confirm }: { domain: string; tab: Tab; note?: string; confirm: boolean }) {
@@ -416,7 +466,7 @@ async function Company({ domain, tab, note, confirm }: { domain: string; tab: Ta
 
       {tab === 'overview' && <Overview {...ctx} />}
       {tab === 'outreach' && <Outreach {...ctx} confirm={confirm} />}
-      {tab === 'calls' && <Calls />}
+      {tab === 'calls' && <Calls {...ctx} />}
     </div>
   );
 }

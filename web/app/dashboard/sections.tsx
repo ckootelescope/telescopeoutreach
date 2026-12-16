@@ -2,6 +2,9 @@ import { db } from '@/lib/supabase';
 import { setFeedItem } from '../actions';
 import { ptMinutes } from '../lib-os';
 import { CopyButton } from './copy';
+import { CallCard, LinkRow, host, href, type CallItem, type Links } from './call-card';
+
+export { LinkRow, host, href, type Links };
 
 /**
  * The dashboard's three sections, shared by /dashboard and the side panel's
@@ -13,17 +16,6 @@ import { CopyButton } from './copy';
  */
 const SHEET = 'https://docs.google.com/spreadsheets/d/1-cjKaFsrXyUjUmZbKcEKr4g9u8ATjVeY0kb8v23CvQk';
 const AFFINITY = 'https://telescopepartners.affinity.co/companies/';
-
-export type Links = {
-  website?: string; affinity?: string | number; linkedin?: string; harmonic?: string;
-  granola?: string; calendar?: string; gmail?: string; meet?: string;
-};
-
-type CallItem = {
-  key: string; time: string; name: string; type: string; who?: string;
-  what?: string; where_it_sits?: string; last_time?: string; focus?: string[];
-  starts_at?: string; links?: Links;
-};
 
 type BreakInItem = {
   key: string; group: 'priority' | 'other'; company: string; website?: string;
@@ -60,9 +52,6 @@ const stamp = (ts: string) =>
     hour: 'numeric', minute: '2-digit', timeZone: 'America/Los_Angeles',
   }).toLowerCase().replace(' ', '');
 
-export const host = (u?: string) => (u ?? '').replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/\/$/, '');
-export const href = (u: string) => (/^https?:\/\//.test(u) ? u : `https://${u}`);
-
 /** "9:30am" or "9:30 AM" to minutes after midnight, for past/upcoming split. */
 function clockMin(t: string): number | null {
   const m = t.trim().toLowerCase().match(/^(\d{1,2})(?::(\d{2}))?\s*(am|pm)?/);
@@ -73,32 +62,6 @@ function clockMin(t: string): number | null {
   return h * 60 + Number(m[2] ?? 0);
 }
 
-export function LinkRow({ l, domain, gmail = true }: { l?: Links; domain?: string; gmail?: boolean }) {
-  const d = host(domain ?? l?.website);
-  const out: { label: string; url: string }[] = [];
-  if (l?.meet) out.push({ label: 'Join', url: l.meet });
-  if (d) out.push({ label: d, url: href(l?.website ?? d) });
-  if (l?.affinity) out.push({
-    label: 'Affinity',
-    url: String(l.affinity).startsWith('http') ? String(l.affinity) : AFFINITY + l.affinity,
-  });
-  if (l?.harmonic) out.push({ label: 'Harmonic', url: l.harmonic });
-  if (l?.linkedin) out.push({ label: 'LinkedIn', url: l.linkedin });
-  if (l?.granola) out.push({ label: 'Last notes', url: l.granola });
-  if (gmail && (l?.gmail || d)) out.push({
-    label: 'Gmail',
-    url: l?.gmail ?? `https://mail.google.com/mail/u/0/#search/${encodeURIComponent(d)}`,
-  });
-  if (l?.calendar) out.push({ label: 'Event', url: l.calendar });
-  if (!out.length) return null;
-  return (
-    <div className="flinks">
-      {out.map((x) => (
-        <a key={x.label + x.url} href={x.url} target="_blank" rel="noopener noreferrer">{x.label}</a>
-      ))}
-    </div>
-  );
-}
 
 function Toggle({
   kind, forDate, k, status, to, label, doneLabel,
@@ -192,31 +155,7 @@ export function CallPrepSection({ d }: { d: DashData }) {
             const past = callsToday && nextIdx !== -1 ? i < nextIdx : callsToday && nextIdx === -1;
             const next = i === nextIdx;
             return (
-              <article key={c.key}
-                className={`call t-${c.type}${past ? ' is-past' : ''}${next ? ' is-next' : ''}`}>
-                <div className="call-time mono">
-                  <b>{c.time}</b>
-                  <span className="lab">{c.type}</span>
-                  {next && <span className="next">next</span>}
-                </div>
-                <div className="call-body">
-                  <div className="call-name">
-                    {c.name}
-                    {c.who && <em>{c.who}</em>}
-                  </div>
-                  {c.what && <p className="call-what">{c.what}</p>}
-                  <dl>
-                    {c.where_it_sits && <><dt>Sits</dt><dd>{c.where_it_sits}</dd></>}
-                    <dt>Last time</dt><dd>{c.last_time || 'First meeting'}</dd>
-                  </dl>
-                  {c.focus && c.focus.length > 0 && (
-                    <ul className="focus-list">
-                      {c.focus.map((f, j) => <li key={j}>{f}</li>)}
-                    </ul>
-                  )}
-                  <LinkRow l={c.links} />
-                </div>
-              </article>
+              <CallCard key={c.key} c={c} past={past} next={next} />
             );
           })}
         </div>

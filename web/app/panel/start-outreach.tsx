@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { useHostJob, JobProgress, JobCost } from './host-job';
 
 /**
  * Start outreach. The web tier never runs Claude or touches the mailbox: this
@@ -12,33 +13,9 @@ type Summary = {
   status?: 'drafted' | 'stopped'; reason?: string; company?: string; founder?: string;
   email?: string; subject?: string; block2?: string; how_i_got_there?: string[]; flags?: string[];
 };
-type Job = {
-  state?: 'queued' | 'running' | 'done' | 'failed'; step?: string | null; error?: string | null;
-  summary?: Summary | null; usage?: { cost_usd?: number; minutes?: number } | null; writes_on?: boolean;
-};
-
 export function StartOutreach({ domain, extensionId, warn }: { domain: string; extensionId: string; warn?: string }) {
-  const parentOrigin = `chrome-extension://${extensionId}`;
-  const [inPanel, setInPanel] = useState<boolean | null>(null);
-  const [job, setJob] = useState<Job | null>(null);
+  const { inPanel, job, busy, run, stop } = useHostJob<Summary>('start_outreach', domain, extensionId);
   const [confirm, setConfirm] = useState(false);
-
-  useEffect(() => {
-    const framed = window.parent !== window;
-    setInPanel(framed);
-    if (!framed) return;
-    const onMsg = (e: MessageEvent) => {
-      if (e.origin !== parentOrigin) return;
-      const m = e.data || {};
-      if (m.source === 'telescope-os-ext' && m.type === 'job' && m.domain === domain) setJob(m.job);
-    };
-    window.addEventListener('message', onMsg);
-    window.parent.postMessage({ source: 'telescope-os', type: 'job_status', domain }, parentOrigin);
-    return () => window.removeEventListener('message', onMsg);
-  }, [domain, parentOrigin]);
-
-  const post = (type: string) => window.parent.postMessage({ source: 'telescope-os', type, domain }, parentOrigin);
-  const busy = job?.state === 'queued' || job?.state === 'running';
   const s = job?.summary;
 
   if (inPanel === false) {
@@ -58,19 +35,12 @@ export function StartOutreach({ domain, extensionId, warn }: { domain: string; e
             Research {domain} and create the Email 1 draft in Superhuman? Nothing sends.
             {warn && <><br /><b className="warn-txt">{warn}</b></>}
           </span>
-          <button type="button" className="pbtn" onClick={() => { setConfirm(false); setJob({ state: 'queued', step: 'Queued' }); post('start_outreach'); }}>Run it</button>
+          <button type="button" className="pbtn" onClick={() => { setConfirm(false); run(); }}>Run it</button>
           <button type="button" className="pbtn ghost" onClick={() => setConfirm(false)}>No</button>
         </div>
       )}
 
-      {busy && (
-        <div className="prun">
-          <span className="pspin" aria-hidden />
-          <span className="mono">{job?.step || 'Working'}</span>
-          <button type="button" className="pbtn ghost" onClick={() => post('cancel_run')}>Stop</button>
-        </div>
-      )}
-      {busy && <p className="pnote">Usually 5 to 15 minutes. You can switch tabs or close the panel; it keeps running.</p>}
+      {busy && <JobProgress step={job?.step} onStop={stop} note="Usually 5 to 15 minutes. You can switch tabs or close the panel; it keeps running." />}
 
       {job?.state === 'failed' && <p className="pflash err">{job.error || 'The run failed.'}</p>}
 
@@ -99,9 +69,7 @@ export function StartOutreach({ domain, extensionId, warn }: { domain: string; e
         </div>
       )}
       {job?.state === 'done' && !s && <p className="pflash test">The run finished but did not return a summary. Check Superhuman drafts.</p>}
-      {job?.usage?.minutes != null && !busy && (
-        <p className="pnote">{job.usage.minutes} min{job.usage.cost_usd != null ? ` · $${job.usage.cost_usd.toFixed(2)}` : ''}</p>
-      )}
+      <JobCost job={job} />
     </div>
   );
 }

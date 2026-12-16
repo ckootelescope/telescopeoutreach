@@ -123,3 +123,16 @@ details.psec > summary .count{margin-left:auto;color:var(--ink);letter-spacing:.
 .presult{display:flex;flex-direction:column;gap:8px;width:100%}
 .pul{margin:0;padding-left:18px;font-size:12.5px;line-height:1.5}
 .pflash.err{background:var(--stop-soft);color:var(--stop)}
+
+/* ---- Calls tab ---- */
+.psec-flat{display:flex;flex-direction:column;gap:8px;padding:12px 0;border-bottom:1px solid var(--line)}
+.psec-flat h3{margin:0;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-3)}
+.pbrief{width:100%}
+.pq{margin-bottom:8px}
+.pq b{font-size:12.5px}
+.pnote-edit{width:100%;box-sizing:border-box;font:12.5px/1.5 var(--mono, ui-monospace, monospace);padding:8px 10px;
+  border:1px solid var(--line);border-radius:var(--r);background:var(--sunk);color:inherit;resize:vertical}
+.poutcome{display:flex;gap:6px;flex-wrap:wrap}
+.poutcome .pbtn.on{border-color:var(--accent);background:var(--accent-soft);color:var(--ink)}
+.plogs{list-style:none;margin:4px 0 0;padding:0;font-size:12.5px;display:flex;flex-direction:column;gap:4px}
+.plogs .pill{margin-left:6px}

@@ -16,8 +16,14 @@ Rails (plan section 7, carried over from Bhargav's kit):
     appended to state/would_write.jsonl. The draft is real and unsent.
   * One run at a time. Every run's stream is saved to runs/.
 
-Messages in:   {"type":"ping"}  {"type":"run","job":{"kind":"start_outreach","domain":"x.com"}}  {"type":"cancel"}
-Messages out:  pong | job_start | progress | job_done
+Jobs (KINDS below): start_outreach drafts Email 1 in Superhuman. call_prep and log_call
+are read-only: they research and return text, and any tool that creates, updates or
+writes kills the run. Saving a call note to Affinity happens in the web app, behind
+its own write switch, after Calvin has read it.
+
+Messages in:   {"type":"ping"}  {"type":"run","job":{"kind":"call_prep","domain":"x.com"}}
+               {"type":"cancel","job":{...}}   (no job: cancel everything)
+Messages out:  pong | job_start | progress | job_done, each carrying kind and domain
 """
 import json
 import os
@@ -36,7 +42,9 @@ STATE_DIR = os.path.join(HERE, "state")
 WOULD_WRITE = os.path.join(STATE_DIR, "would_write.jsonl")
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
-BLOCKED_WORDS = ("send", "delete", "trash", "forward", "discard", "remove", "merge", "spam", "unsubscribe")
+BLOCKED_WORDS = ("send", "delete", "trash", "forward", "discard", "remove", "merge", "spam", "unsubscribe", "sign_out")
+# Extra for read-only jobs: anything that changes state anywhere.
+READONLY_WORDS = ("create", "update", "upsert", "write", "share", "add_", "apply", "set_", "label", "rsvp")
 BLOCKED_BASH = ("send", "delete", "rm ", "del ", "remove-item", "--apply", "git ", "new_cadence", "cancel_sequence")
 SAFE_BASH = ("node scripts/block2_check.js", "node scripts/block2_edits.js --log", "node scripts/tracker_lookup.js")
 
@@ -61,14 +69,25 @@ STEPS = [
     ("read", "Reading CLAUDE.md"),
 ]
 
-# The run instructions live in prompt.md, read fresh on every run, so edits apply
+# Run instructions live in prompts/<kind>.md, read fresh on every run, so edits apply
 # without restarting the host (Chrome keeps this process alive between runs).
-PROMPT_PATH = os.path.join(HERE, "prompt.md")
+PROMPTS_DIR = os.path.join(HERE, "prompts")
+KINDS = {
+    "start_outreach": {"readonly": False, "label": "Start outreach"},
+    "call_prep": {"readonly": True, "label": "Prep brief", "timeout_minutes": 15, "max_turns": 80},
+    "log_call": {"readonly": True, "label": "Log a call", "timeout_minutes": 15, "max_turns": 60},
+}
+# Allowlist entries a read-only job never gets, whatever config.json says.
+READONLY_DROP = ("create_or_update_draft", "Write(", "block2_edits")
 
 
-def load_prompt():
-    with open(PROMPT_PATH, encoding="utf-8") as f:
+def load_prompt(kind="start_outreach"):
+    with open(os.path.join(PROMPTS_DIR, f"{kind}.md"), encoding="utf-8") as f:
         return f.read()
+
+
+def job_key(job):
+    return f"{job.get('kind')}:{job.get('domain')}"
 
 WRITES_OFF = """- Writes are OFF for this panel. Besides the Superhuman draft and files under research/,
   write nothing. Skip `block2_edits.js --log`; put what you would have logged in the
@@ -131,10 +150,13 @@ def would_write(entry):
         f.write(json.dumps({"at": datetime.now().isoformat(timespec="seconds"), **entry}) + "\n")
 
 
-def blocked_call(part):
+def blocked_call(part, readonly=False):
     name = part.get("name", "")
     low = name.lower()
     if any(w in low for w in BLOCKED_WORDS):
+        return name
+    if readonly and (name in ("Write", "Edit", "NotebookEdit") or
+                     (low.startswith("mcp__") and any(w in low.split("__")[-1] for w in READONLY_WORDS))):
         return name
     if name == "Bash":
         command = str((part.get("input") or {}).get("command", "")).lower().strip()
@@ -183,13 +205,20 @@ class Runner:
         self.timed_out = False
 
     def snapshot(self):
-        return {"running": self.current, "step": self.step, "queued": [j["domain"] for j in list(self.jobs.queue)]}
+        return {"running": self.current, "step": self.step, "queued": [job_key(j) for j in list(self.jobs.queue)]}
 
-    def cancel(self):
-        self.cancelled = True
-        while not self.jobs.empty():
-            self.jobs.get_nowait()
-        kill_tree(self.proc)
+    def cancel(self, key=None):
+        """Cancel one job (by key) or, with no key, everything."""
+        with self.jobs.mutex:
+            kept = [j for j in self.jobs.queue if key and job_key(j) != key]
+            dropped = [j for j in self.jobs.queue if not (key and job_key(j) != key)]
+            self.jobs.queue.clear()
+            self.jobs.queue.extend(kept)
+        for j in dropped:
+            send({"type": "job_done", "kind": j.get("kind"), "domain": j.get("domain"), "ok": False, "error": "Cancelled"})
+        if key is None or key == self.current:
+            self.cancelled = True
+            kill_tree(self.proc)
 
     def timeout(self, proc):
         self.timed_out = True
@@ -199,40 +228,49 @@ class Runner:
         while True:
             job = self.jobs.get()
             self.cancelled = self.timed_out = False
-            self.current, self.step = job.get("domain"), "Starting"
+            self.current, self.step = job_key(job), "Starting"
             try:
                 self.run_job(job)
             except Exception as exc:  # report and keep going
-                send({"type": "job_done", "domain": job.get("domain"), "ok": False, "error": str(exc)})
+                send({"type": "job_done", "kind": job.get("kind"), "domain": job.get("domain"), "ok": False, "error": str(exc)})
             finally:
                 self.current, self.step = None, None
 
     def run_job(self, job):
         cfg = load_config()
+        kind = job.get("kind")
         domain = re.sub(r"[^a-z0-9.-]", "", str(job.get("domain", "")).lower())
-        if job.get("kind") != "start_outreach" or not domain:
-            send({"type": "job_done", "domain": domain, "ok": False, "error": "unknown job"})
+        spec = KINDS.get(kind)
+        tag = {"kind": kind, "domain": domain}
+        if not spec or not domain:
+            send({"type": "job_done", **tag, "ok": False, "error": "unknown job"})
             return
+        readonly = spec["readonly"]
         os.makedirs(RUNS_DIR, exist_ok=True)
-        log_path = os.path.join(RUNS_DIR, f"{datetime.now():%Y-%m-%d_%H%M%S}-{domain}.jsonl")
+        log_path = os.path.join(RUNS_DIR, f"{datetime.now():%Y-%m-%d_%H%M%S}-{kind}-{domain}.jsonl")
         writes_on = bool(cfg.get("writes_on"))
-        prompt = load_prompt().format(domain=domain, writes_rule=WRITES_ON if writes_on else WRITES_OFF)
+        prompt = load_prompt(kind).format(domain=domain, writes_rule=WRITES_ON if writes_on else WRITES_OFF,
+                                          skills_dir=cfg.get("skills_dir", ""))
+        allowed = cfg["allowed_tools"] + cfg.get("readonly_extra_tools", [])
+        if readonly:
+            allowed = [t for t in allowed if not any(d in t for d in READONLY_DROP)]
+        timeout_min = spec.get("timeout_minutes", cfg.get("timeout_minutes", 30))
 
         cmd = [cfg["claude_path"], "-p", "--output-format", "stream-json", "--verbose",
-               "--max-turns", str(cfg.get("max_turns", 150)),
+               "--max-turns", str(spec.get("max_turns", cfg.get("max_turns", 150))),
                "--permission-mode", cfg.get("permission_mode", "default"),
                "--model", cfg["model"],
-               "--allowedTools", *cfg["allowed_tools"],
+               "--allowedTools", *allowed,
                "--disallowedTools", *cfg["disallowed_tools"]]
 
-        send({"type": "job_start", "domain": domain, "writes_on": writes_on})
+        send({"type": "job_start", **tag, "writes_on": writes_on})
         self.proc = subprocess.Popen(cmd, cwd=cfg["script_dir"], env=user_env(), stdin=subprocess.PIPE,
                                      stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                                      encoding="utf-8", errors="replace", creationflags=NO_WINDOW)
         self.proc.stdin.write(prompt)
         self.proc.stdin.close()
 
-        timer = threading.Timer(60 * cfg.get("timeout_minutes", 30), self.timeout, [self.proc])
+        timer = threading.Timer(60 * timeout_min, self.timeout, [self.proc])
         timer.start()
         final_text, blocked, result, draft = "", None, None, None
         with open(log_path, "w", encoding="utf-8") as log:
@@ -247,7 +285,7 @@ class Runner:
                 if event.get("type") == "assistant":
                     for part in event.get("message", {}).get("content", []):
                         if part.get("type") == "tool_use":
-                            blocked = blocked_call(part)
+                            blocked = blocked_call(part, readonly)
                             if blocked:
                                 kill_tree(self.proc)
                                 break
@@ -256,7 +294,7 @@ class Runner:
                             step = step_for(part)
                             if step and step != self.step:
                                 self.step = step
-                                send({"type": "progress", "domain": domain, "step": step})
+                                send({"type": "progress", **tag, "step": step})
                         elif part.get("type") == "text" and part.get("text", "").strip():
                             final_text = part["text"]
                     if blocked:
@@ -269,7 +307,7 @@ class Runner:
 
         summary = parse_summary(final_text)
         usage = {"cost_usd": result.get("total_cost_usd"), "minutes": round((result.get("duration_ms") or 0) / 60000, 1)} if result else None
-        done = {"type": "job_done", "domain": domain, "log": log_path, "usage": usage, "writes_on": writes_on}
+        done = {"type": "job_done", **tag, "log": log_path, "usage": usage, "writes_on": writes_on}
 
         if blocked:
             send({**done, "ok": False, "error": f"Stopped: the run tried to call {blocked}, which the panel never allows."})
@@ -278,13 +316,13 @@ class Runner:
             send({**done, "ok": False, "error": "Cancelled"})
             return
         if self.timed_out:
-            send({**done, "ok": False, "error": f"Timed out after {cfg.get('timeout_minutes', 30)} minutes."})
+            send({**done, "ok": False, "error": f"Timed out after {timeout_min} minutes."})
             return
         if not result or result.get("is_error"):
             send({**done, "ok": False, "error": (final_text[-400:] or "Claude stopped without finishing. See the run log.")})
             return
 
-        if not writes_on and summary and summary.get("status") == "drafted":
+        if kind == "start_outreach" and not writes_on and summary and summary.get("status") == "drafted":
             would_write({"action": "start_outreach", "domain": domain,
                          "skipped": ["block2_edits.js --log", "LinkedIn calendar reminder",
                                      "new_cadence.js (only after Calvin sends)"],
@@ -307,14 +345,18 @@ def main():
                   "writes_on": bool(cfg.get("writes_on")), "jobs": runner.snapshot()})
         elif kind == "run":
             job = msg.get("job") or {}
-            if runner.current == job.get("domain") or job.get("domain") in runner.snapshot()["queued"]:
-                send({"type": "progress", "domain": job.get("domain"), "step": runner.step or "Queued"})
+            key, tag = job_key(job), {"kind": job.get("kind"), "domain": job.get("domain")}
+            if runner.current == key or key in runner.snapshot()["queued"]:
+                send({"type": "progress", **tag, "step": runner.step or "Queued"})
             else:
                 runner.jobs.put(job)
                 if runner.current:
-                    send({"type": "progress", "domain": job.get("domain"), "step": f"Queued behind {runner.current}"})
+                    busy = runner.current.split(":", 1)
+                    what = KINDS.get(busy[0], {}).get("label", busy[0])
+                    send({"type": "progress", **tag, "step": f"Queued behind {what} for {busy[-1]}"})
         elif kind == "cancel":
-            runner.cancel()
+            job = msg.get("job")
+            runner.cancel(job_key(job) if job else None)
 
 
 if __name__ == "__main__":

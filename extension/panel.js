@@ -52,30 +52,34 @@ chrome.storage.local.onChanged.addListener((c) => {
 });
 
 // ---- Bridge between the /panel iframe and the native host (via background.js)
-// iframe -> here:  {source:"telescope-os", type:"start_outreach"|"job_status"|"cancel_run", domain}
-// here -> iframe:  {source:"telescope-os-ext", type:"job", domain, job}
+// iframe -> here:  {source:"telescope-os", type:"run_job"|"job_status"|"cancel_run", kind, domain}
+// here -> iframe:  {source:"telescope-os-ext", type:"job", kind, domain, job}
+// Jobs are keyed "<kind>:<domain>"; a message without kind means start_outreach.
 async function toFrame(msg) {
   const origin = new URL(await baseUrl()).origin;
   frame.contentWindow?.postMessage({ source: "telescope-os-ext", ...msg }, origin);
 }
 
-async function sendJob(domain) {
+async function sendJob(kind, domain) {
   const { jobs = {} } = await chrome.storage.session.get("jobs");
-  toFrame({ type: "job", domain, job: jobs[domain] || null });
+  toFrame({ type: "job", kind, domain, job: jobs[`${kind}:${domain}`] || null });
 }
 
 window.addEventListener("message", async (e) => {
   if (e.origin !== new URL(await baseUrl()).origin) return;
   const m = e.data || {};
   if (m.source !== "telescope-os" || !m.domain) return;
-  if (m.type === "start_outreach") chrome.runtime.sendMessage({ type: "start_outreach", domain: m.domain });
-  else if (m.type === "cancel_run") chrome.runtime.sendMessage({ type: "cancel_run" });
-  else if (m.type === "job_status") sendJob(m.domain);
+  const kind = m.kind || "start_outreach";
+  if (m.type === "start_outreach" || m.type === "run_job") chrome.runtime.sendMessage({ type: "run_job", kind, domain: m.domain });
+  else if (m.type === "cancel_run") chrome.runtime.sendMessage({ type: "cancel_run", kind, domain: m.domain });
+  else if (m.type === "job_status") sendJob(kind, m.domain);
 });
 
 chrome.storage.session.onChanged.addListener((c) => {
   if (!c.jobs?.newValue) return;
-  for (const [domain, job] of Object.entries(c.jobs.newValue)) {
-    if (JSON.stringify(job) !== JSON.stringify(c.jobs.oldValue?.[domain])) toFrame({ type: "job", domain, job });
+  for (const [key, job] of Object.entries(c.jobs.newValue)) {
+    if (JSON.stringify(job) === JSON.stringify(c.jobs.oldValue?.[key])) continue;
+    const i = key.indexOf(":");
+    toFrame({ type: "job", kind: key.slice(0, i), domain: key.slice(i + 1), job });
   }
 });
