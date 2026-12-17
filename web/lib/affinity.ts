@@ -90,7 +90,7 @@ async function fetchCompany(domain: string): Promise<AffinityCompany | null> {
     lastNote: last ? {
       id: last.id, at: last.created_at,
       text: stripHtml(String(last.content ?? '')).slice(0, 280),
-      full: stripHtml(String(last.content ?? '')).slice(0, 6000),
+      full: stripHtml(String(last.content ?? '')).slice(0, 12000),
     } : undefined,
     duplicates: recs.length - 1,
   };

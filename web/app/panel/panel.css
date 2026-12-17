@@ -228,3 +228,8 @@ details.psec > summary .count{margin-left:auto;color:var(--ink);letter-spacing:.
 .pround{display:flex;flex-direction:column;gap:6px}
 .pround-top{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
 .pround-top b{font-size:18px}
+.psent{list-style:none;margin:2px 0 0;padding:0;display:flex;flex-direction:column;gap:6px;font-size:13px}
+.psent li{display:grid;grid-template-columns:40px 92px 1fr auto;gap:6px;align-items:baseline}
+.psent li .dim{grid-column:3/4;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.psent details summary{cursor:pointer;color:var(--ink-2);list-style:none;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.psent .pbody{white-space:pre-wrap;margin:6px 0 0;color:var(--ink);font-size:12.5px;line-height:1.45}

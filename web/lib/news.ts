@@ -103,13 +103,15 @@ async function fetchNews(name: string, domain: string, people: string[], terms: 
   // matches every Adam, but "hollygov.com" only matches Holly the company.
   const flat = (x: string) => x.toLowerCase().replace(/[^a-z0-9]/g, '');
   const exact = domain && flat(domain.split('.')[0]) !== flat(n) ? await pull(`"${n}" "${domain}" when:365d`) : [];
+  const stem = domain.split('.')[0];
+  // The domain's own word ("hollygov") finds stories that print the site name but not the domain.
+  if (domain && flat(stem) !== flat(n) && /^[a-z0-9]{6,}$/i.test(stem)) exact.push(...await pull(`"${stem}" when:365d`));
   const exactSet = new Set(exact);
   const raws = [...exact, ...await pull(`"${n}" (${ors.join(' OR ')}) when:365d`)];
   // The narrow query misses established companies whose articles name no founder or
   // market word. A distinctive name is safe to search on its own.
   if (raws.length < 3 && distinctive(n)) raws.push(...await pull(`"${n}" when:365d`));
 
-  const stem = domain.split('.')[0].toLowerCase();
   const seen: Set<string>[] = [];
   const items: NewsItem[] = [];
   const events: { kind: NewsKind; t: number }[] = [];
@@ -122,7 +124,7 @@ async function fetchNews(name: string, domain: string, people: string[], terms: 
     // An ordinary-word name must appear capitalised ("Civic", not "civic bodies").
     if (!new RegExp(`\\b${escRx(n)}\\b`, plain ? '' : 'i').test(title)) continue;
     if (plain && !exactSet.has(raw) && namesake(title, n)) continue;
-    if (stem && hostOf(srcUrl).includes(stem)) continue; // the company's own blog or press page
+    if (stem && hostOf(srcUrl).includes(stem.toLowerCase())) continue; // the company's own blog or press page
     // The same release syndicated with small edits: mostly the same words.
     const words = new Set((title.toLowerCase().match(/[a-z0-9$]+/g) ?? []).filter((w) => !STOP.has(w)));
     if (seen.some((o) => {
@@ -149,4 +151,4 @@ async function fetchNews(name: string, domain: string, people: string[], terms: 
 }
 
 export const companyNews = (name: string, domain: string, people: string[], terms: string[]) =>
-  unstable_cache(() => fetchNews(name, domain, people, terms), ['news-v7', domain, name], { revalidate: 86400, tags: ['news:' + domain] })();
+  unstable_cache(() => fetchNews(name, domain, people, terms), ['news-v8', domain, name], { revalidate: 86400, tags: ['news:' + domain] })();

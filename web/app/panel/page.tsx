@@ -38,7 +38,7 @@ export const revalidate = 0;
  */
 
 type Step = {
-  step_no: number; due_date: string; status: string;
+  step_no: number; due_date: string; status: string; body?: string | null;
   sent_at: string | null; drafted_at: string | null; thread_id: string | null; draft_id: string | null;
 };
 
@@ -96,25 +96,37 @@ function money(n?: number) {
 const stageLabel = (s?: string) =>
   s ? s.toLowerCase().replace(/_/g, ' ').replace(/\b\w/g, (m) => m.toUpperCase()).replace('Venture Unknown', 'Unknown') : '';
 
-/** Steps that actually went out or still might (cancelled/skipped ones are noise). */
-const liveSteps = (c: PanelCompany) => c.steps.filter((s) => s.status !== 'cancelled' && s.status !== 'skipped');
+/** Every email Calvin actually sent them through the tracker, oldest first. */
+const sentEmails = (c: PanelCompany) => c.steps.filter((s) => s.status === 'sent')
+  .sort((x, y) => String(x.sent_at ?? x.due_date).localeCompare(String(y.sent_at ?? y.due_date)));
 
-/**
- * Plain status for Calvin's own emails. Before a reply: which email went out last and
- * what is next. After a reply: when, and (elsewhere) what they said. No sequence words.
- */
-function emailStatus(c: PanelCompany): { short: string; line: string; next?: string } {
-  if (c.replied && c.last_reply_at) return { short: `replied ${md(c.last_reply_at)}`, line: `Replied ${mdy(c.last_reply_at)}` };
-  const sent = c.steps.filter((s) => s.status === 'sent');
+/** Email 1 is the intro, Email 3 asks about the next raise, the rest are nudges. */
+const EMAIL_KIND: Record<number, string> = { 1: 'Intro', 2: 'Follow-up', 3: 'Raise check-in', 4: 'Follow-up' };
+
+/** Plain text of a sent email, paragraph per line, without the greeting. */
+function emailText(html?: string | null) {
+  if (!html) return '';
+  return unEntity(html.replace(/<br\s*\/?>/gi, '\n').replace(/<\/(div|p)>/gi, '\n').replace(/<[^>]+>/g, ''))
+    .split('\n').map((l) => l.trim()).filter(Boolean)
+    .join('\n').replace(/^Hey [^-–,]+[-–,]\s*/i, '');
+}
+
+/** The part of an email that says something: the intro's middle paragraph, a nudge's first sentence. */
+function emailGist(step: Step) {
+  const paras = emailText(step.body).split('\n');
+  if (!paras[0]) return '';
+  if (step.step_no === 1 && paras.length >= 3) return paras[1];
+  const first = paras[0].split(/(?<=[.?!])\s/)[0];
+  return first.length > 160 ? first.slice(0, 157) + '...' : first;
+}
+
+/** "3 emails, last 12/16" or "replied 12/3". */
+function outreachShort(c: PanelCompany) {
+  if (c.replied && c.last_reply_at) return `replied ${md(c.last_reply_at)}`;
+  const sent = sentEmails(c);
+  if (!sent.length) return 'nothing sent';
   const last = sent[sent.length - 1];
-  const nxt = c.steps.find((s) => s.status === 'drafted') ?? c.steps.find((s) => s.status === 'planned');
-  const next = nxt ? `Email ${nxt.step_no} ${nxt.status === 'drafted' ? 'drafted, ready to send' : `due ${md(nxt.due_date)}`}` : undefined;
-  if (!last) return { short: nxt ? `email 1 due ${md(nxt.due_date)}` : 'nothing sent', line: 'Nothing sent yet', next };
-  const when = md(last.sent_at ?? last.due_date);
-  if (c.sequence_status === 'bounced') return { short: 'bounced', line: `Email ${last.step_no} bounced (${when})` };
-  if (nxt) return { short: `email ${last.step_no} sent, no reply`, line: `Email ${last.step_no} sent ${when}, no reply yet`, next };
-  if (c.sequence_status === 'cancelled') return { short: `stopped after email ${last.step_no}`, line: `Stopped after email ${last.step_no} (${when})` };
-  return { short: `${sent.length} emails, no reply`, line: `All ${sent.length} emails sent, last ${when}. No reply.` };
+  return `${sent.length} email${sent.length > 1 ? 's' : ''}, last ${md(last.sent_at ?? last.due_date)}`;
 }
 
 /** Gmail snippets arrive HTML-escaped ("I&#39;ve"). */
@@ -127,18 +139,18 @@ const replyName = (c: PanelCompany) => {
   return from || 'them';
 };
 
-/** Calvin's emails, in plain words: last email or the founder's last reply, then meetings since. */
-function MyEmails({ c, a }: { c: PanelCompany; a: AffinityCompany | null }) {
-  const st = emailStatus(c);
+/** Calvin's emails, in plain words: their last reply if they wrote back, otherwise what he sent and when. */
+function MyEmails({ c, a, full }: { c: PanelCompany; a: AffinityCompany | null; full?: boolean }) {
+  const sent = sentEmails(c);
   const metAfter = c.last_reply_at && a?.lastMeeting && a.lastMeeting.slice(0, 10) >= c.last_reply_at.slice(0, 10);
   return (
     <div className="pmine">
-      {c.replied ? (
+      {c.replied && (
         <>
           <p className="phead"><b className="ok-txt">{replyName(c)} replied {mdy(c.last_reply_at)}</b></p>
           {c.last_reply_snippet
-            ? <blockquote className="pquote">{unEntity(c.last_reply_snippet)}{c.last_reply_snippet.length >= 190 ? "..." : ""}</blockquote>
-            : <p className="dim">{c.last_reply_subject ? `"${c.last_reply_subject}". ` : ''}No preview of what they said is stored yet.</p>}
+            ? <blockquote className="pquote">{unEntity(c.last_reply_snippet)}{c.last_reply_snippet.length >= 190 ? '...' : ''}</blockquote>
+            : <p className="dim">{c.last_reply_subject ? `"${c.last_reply_subject}". ` : ''}No preview of what they said is stored.</p>}
           {(metAfter || a?.nextMeeting) && (
             <p className="dim">
               {metAfter && <>Met {mdy(a!.lastMeeting)}. </>}
@@ -146,13 +158,31 @@ function MyEmails({ c, a }: { c: PanelCompany; a: AffinityCompany | null }) {
             </p>
           )}
         </>
-      ) : (
+      )}
+      {sent.length > 0 && (!c.replied || full) && (
         <>
-          <p className="phead"><b>{st.line}</b></p>
-          {st.next && <p className="dim">Next: {st.next}</p>}
+          <p className={c.replied ? 'dim' : 'phead'}>
+            {c.replied ? 'Before that you sent ' : <b>You've sent </b>}
+            {c.replied ? `${sent.length} email${sent.length > 1 ? 's' : ''}` : <b>{sent.length} email{sent.length > 1 ? 's' : ''}</b>}
+            {!c.replied && <>, no reply yet</>}
+          </p>
+          <ul className="psent">
+            {sent.map((st) => {
+              const gist = emailGist(st);
+              return (
+                <li key={st.step_no}>
+                  <span className="mono d">{md(st.sent_at ?? st.due_date)}</span>
+                  <b>{EMAIL_KIND[st.step_no] ?? 'Follow-up'}</b>
+                  {gist && (full
+                    ? <details><summary>{gist}</summary><p className="pbody">{emailText(st.body)}</p></details>
+                    : <span className="dim">{gist}</span>)}
+                  {full && st.thread_id && <a href={SUPERHUMAN + st.thread_id} target="_blank" rel="noopener noreferrer">Thread</a>}
+                </li>
+              );
+            })}
+          </ul>
         </>
       )}
-      {c.subject && <p className="mono dim">{c.subject}</p>}
     </div>
   );
 }
@@ -263,7 +293,7 @@ function Overview({ c, h, a, domain, affinityDown }: Ctx) {
       )}
 
       <details className="psec" data-mem="outreach" open>
-        <summary>Your outreach<span className="count">{c?.sequence_id || c?.replied ? emailStatus(c).short : 'none'}</span></summary>
+        <summary>Your outreach<span className="count">{c?.sequence_id || c?.replied ? outreachShort(c) : 'none'}</span></summary>
         <div className="psec-body">
           {c?.sequence_id || c?.replied ? (
             <>
@@ -352,7 +382,9 @@ function Overview({ c, h, a, domain, affinityDown }: Ctx) {
 /** Last Affinity note as one line of what happened, with its date and a link. */
 async function NoteLine({ note }: { note: NonNullable<AffinityCompany['lastNote']> }) {
   const g = await noteGist(note.id, note.full);
-  return <>{mdy(note.at)}: {g.line}</>;
+  return g.line
+    ? <><span className="dim">{mdy(note.at)}</span> {g.line}</>
+    : <><span className="dim">{mdy(note.at)}.</span> <span className="warn-txt">Could not summarize the note ({g.error}).</span></>;
 }
 
 /** "Seed Funding Led by Inovia Capital, With US Venture Partners Participating" -> Inovia Capital. */
@@ -488,34 +520,15 @@ async function Outreach(props: Ctx & { confirm: boolean }) {
   );
 }
 
-const STEP_WORD: Record<string, string> = { sent: 'Sent', drafted: 'Drafted', planned: 'Due', cancelled: 'Stopped', skipped: 'Skipped', failed: 'Failed', bounced: 'Bounced' };
-
 function YourCadence({ c, a, domain, confirm }: Ctx & { confirm: boolean }) {
   if (!c?.sequence_id) {
-    return c?.replied ? <MyEmails c={c} a={a} /> : <p className="dim">You haven't emailed them.</p>;
+    return c?.replied ? <MyEmails c={c} a={a} full /> : <p className="dim">You haven't emailed them.</p>;
   }
   const open = hasOpenSteps(c);
   const draft = c.steps.find((s) => s.status === 'drafted' && s.thread_id);
-  // After a reply the emails that never went out are noise.
-  const shown = c.replied ? c.steps.filter((s) => s.status === 'sent') : liveSteps(c);
   return (
     <div>
-      <MyEmails c={c} a={a} />
-      <div className="panel rows">
-        {shown.map((s) => (
-          <div key={s.step_no} className={`row prow st-${s.status}`}>
-            <div className="slot"><b>Email {s.step_no}</b></div>
-            <div className="body">
-              <div className="head"><b>{STEP_WORD[s.status] ?? s.status}</b>
-                <em>{s.status === 'sent' ? md(s.sent_at ?? s.due_date) : s.status === 'planned' ? md(s.due_date) : ''}</em>
-              </div>
-            </div>
-            <div className="flinks">
-              {s.thread_id && <a href={SUPERHUMAN + s.thread_id} target="_blank" rel="noopener noreferrer">Thread</a>}
-            </div>
-          </div>
-        ))}
-      </div>
+      <MyEmails c={c} a={a} full />
 
       <div className="pacts">
         {draft && (

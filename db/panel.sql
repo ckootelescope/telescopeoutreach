@@ -56,7 +56,8 @@ select d.domain,
          select jsonb_agg(jsonb_build_object(
                   'step_no', s.step_no, 'due_date', s.due_date, 'status', s.status,
                   'sent_at', s.sent_at, 'drafted_at', s.drafted_at,
-                  'thread_id', s.thread_id, 'draft_id', s.draft_id)
+                  'thread_id', s.thread_id, 'draft_id', s.draft_id,
+                  'body', case when s.status = 'sent' then left(s.body_html, 6000) end)
                 order by s.step_no)
            from step s where s.sequence_id = q.id), '[]'::jsonb) as steps,
        coalesce(m.inbound_count, 0) > 0 as replied,
