@@ -13,6 +13,7 @@ import {
 import { addToCG, cancelSequence, refreshNews } from './actions';
 import { companyNews, marketTerms, NEWS_LABEL, type NewsFeed } from '@/lib/news';
 import { DigNews } from './news';
+import { noteGist } from '@/lib/note-gist';
 import { StartOutreach } from './start-outreach';
 import { PrepBrief } from './calls';
 import { SectionMemory } from './section-memory';
@@ -50,6 +51,8 @@ type PanelCompany = {
   steps: Step[]; replied: boolean; last_in: string | null; last_out: string | null;
   prior_verdict: string | null; prior_source: string | null; prior_detail: string | null;
   prior_checked_on: string | null;
+  last_reply_at: string | null; last_reply_from: string | null;
+  last_reply_subject: string | null; last_reply_snippet: string | null;
 };
 
 const TABS = ['overview', 'outreach', 'calls', 'news'] as const;
@@ -79,6 +82,7 @@ function mdy(v: string | null | undefined) {
   });
 }
 
+const firstName = (n: string) => n.split(' ')[0];
 const daysAgo = (v?: string | null) => (v ? Math.floor((Date.now() - Date.parse(v)) / 864e5) : null);
 
 function money(n?: number) {
@@ -92,33 +96,65 @@ function money(n?: number) {
 const stageLabel = (s?: string) =>
   s ? s.toLowerCase().replace(/_/g, ' ').replace(/\b\w/g, (m) => m.toUpperCase()).replace('Venture Unknown', 'Unknown') : '';
 
-function stepLabel(s: Step) {
-  switch (s.status) {
-    case 'sent': return `E${s.step_no} sent ${md(s.sent_at ?? s.due_date)}`;
-    case 'drafted': return `E${s.step_no} drafted`;
-    case 'planned': return `E${s.step_no} due ${md(s.due_date)}`;
-    default: return `E${s.step_no} ${s.status}`;
-  }
+/** Steps that actually went out or still might (cancelled/skipped ones are noise). */
+const liveSteps = (c: PanelCompany) => c.steps.filter((s) => s.status !== 'cancelled' && s.status !== 'skipped');
+
+/**
+ * Plain status for Calvin's own emails. Before a reply: which email went out last and
+ * what is next. After a reply: when, and (elsewhere) what they said. No sequence words.
+ */
+function emailStatus(c: PanelCompany): { short: string; line: string; next?: string } {
+  if (c.replied && c.last_reply_at) return { short: `replied ${md(c.last_reply_at)}`, line: `Replied ${mdy(c.last_reply_at)}` };
+  const sent = c.steps.filter((s) => s.status === 'sent');
+  const last = sent[sent.length - 1];
+  const nxt = c.steps.find((s) => s.status === 'drafted') ?? c.steps.find((s) => s.status === 'planned');
+  const next = nxt ? `Email ${nxt.step_no} ${nxt.status === 'drafted' ? 'drafted, ready to send' : `due ${md(nxt.due_date)}`}` : undefined;
+  if (!last) return { short: nxt ? `email 1 due ${md(nxt.due_date)}` : 'nothing sent', line: 'Nothing sent yet', next };
+  const when = md(last.sent_at ?? last.due_date);
+  if (c.sequence_status === 'bounced') return { short: 'bounced', line: `Email ${last.step_no} bounced (${when})` };
+  if (nxt) return { short: `email ${last.step_no} sent, no reply`, line: `Email ${last.step_no} sent ${when}, no reply yet`, next };
+  if (c.sequence_status === 'cancelled') return { short: `stopped after email ${last.step_no}`, line: `Stopped after email ${last.step_no} (${when})` };
+  return { short: `${sent.length} emails, no reply`, line: `All ${sent.length} emails sent, last ${when}. No reply.` };
 }
 
-/** The mono "why" line: "E1 sent 12/09, E2 drafted, E3 due 12/16, no reply". */
-function whyLine(c: PanelCompany) {
-  const live = c.steps.filter((s) => s.status !== 'cancelled' && s.status !== 'skipped');
-  const parts = live.map(stepLabel);
-  parts.push(c.replied ? 'replied' : 'no reply');
-  return parts.join(', ');
-}
+/** Gmail snippets arrive HTML-escaped ("I&#39;ve"). */
+const unEntity = (s: string) => s.replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)))
+  .replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
 
-function seqHeadline(c: PanelCompany) {
-  if (!c.sequence_id) return 'No outreach on record';
-  const s = c.sequence_status;
-  const round = c.kind === 'restart' ? `Round ${c.round} (restart)` : `Round ${c.round}`;
-  if (s === 'active') return `${round} live`;
-  if (s === 'replied') return `${round}: founder replied`;
-  if (s === 'completed') return `${round} finished, no reply`;
-  if (s === 'bounced') return `${round} bounced`;
-  if (s === 'cancelled') return `${round} cancelled`;
-  return `${round}: ${s}`;
+const replyName = (c: PanelCompany) => {
+  const from = c.last_reply_from ?? '';
+  if (c.founder && c.founder_email && from.toLowerCase() === c.founder_email.toLowerCase()) return firstName(c.founder);
+  return from || 'them';
+};
+
+/** Calvin's emails, in plain words: last email or the founder's last reply, then meetings since. */
+function MyEmails({ c, a }: { c: PanelCompany; a: AffinityCompany | null }) {
+  const st = emailStatus(c);
+  const metAfter = c.last_reply_at && a?.lastMeeting && a.lastMeeting.slice(0, 10) >= c.last_reply_at.slice(0, 10);
+  return (
+    <div className="pmine">
+      {c.replied ? (
+        <>
+          <p className="phead"><b className="ok-txt">{replyName(c)} replied {mdy(c.last_reply_at)}</b></p>
+          {c.last_reply_snippet
+            ? <blockquote className="pquote">{unEntity(c.last_reply_snippet)}{c.last_reply_snippet.length >= 190 ? "..." : ""}</blockquote>
+            : <p className="dim">{c.last_reply_subject ? `"${c.last_reply_subject}". ` : ''}No preview of what they said is stored yet.</p>}
+          {(metAfter || a?.nextMeeting) && (
+            <p className="dim">
+              {metAfter && <>Met {mdy(a!.lastMeeting)}. </>}
+              {a?.nextMeeting && <b>Next meeting {mdy(a.nextMeeting)}.</b>}
+            </p>
+          )}
+        </>
+      ) : (
+        <>
+          <p className="phead"><b>{st.line}</b></p>
+          {st.next && <p className="dim">Next: {st.next}</p>}
+        </>
+      )}
+      {c.subject && <p className="mono dim">{c.subject}</p>}
+    </div>
+  );
 }
 
 /** Why a Start outreach run will likely stop (CLAUDE.md guards), shown before it runs. */
@@ -217,7 +253,7 @@ function Overview({ c, h, a, domain, affinityDown }: Ctx) {
             Headcount
             <span className="count">
               {(() => { const y = h.growth.find((g) => g.label === '1yr') ?? h.growth[h.growth.length - 1];
-                return y ? `${y.pct > 0 ? '+' : ''}${Math.round(y.pct)}% ${y.label}` : h.headcount ?? ''; })()}
+                return y ? <b className={y.pct > 0 ? 'ok-txt' : y.pct < 0 ? 'stop-txt' : ''}>{`${y.pct > 0 ? '+' : ''}${Math.round(y.pct)}% ${y.label}`}</b> : h.headcount ?? ''; })()}
             </span>
           </summary>
           <div className="psec-body">
@@ -227,22 +263,16 @@ function Overview({ c, h, a, domain, affinityDown }: Ctx) {
       )}
 
       <details className="psec" data-mem="outreach" open>
-        <summary>Outreach<span className="count">{c ? seqHeadline(c) : 'none'}</span></summary>
+        <summary>Your outreach<span className="count">{c?.sequence_id || c?.replied ? emailStatus(c).short : 'none'}</span></summary>
         <div className="psec-body">
-          {c?.sequence_id ? (
+          {c?.sequence_id || c?.replied ? (
             <>
-              <p className="mono dim">{whyLine(c)}</p>
-              <dl className="pkv">
-                <dt>Subject</dt><dd>{c.subject}</dd>
-                <dt>Started</dt><dd>{md(c.started_on)}{c.ended_on ? `, ended ${md(c.ended_on)}` : ''}</dd>
-                {c.sequences > 1 && <><dt>Cadences</dt><dd>{c.sequences} on record</dd></>}
-              </dl>
+              <MyEmails c={c} a={a} />
+              {c.replied && !c.sequence_id && <p className="dim">They have written back before. Never cold-email a responder.</p>}
             </>
-          ) : c?.replied ? (
-            <p className="dim">The founder has written back before. Never cold-email a responder.</p>
           ) : (
             <>
-              <p className="dim">No cadence in the tracker.</p>
+              <p className="dim">You haven't emailed them.</p>
               <StartOutreach domain={domain} extensionId={PANEL_EXTENSION_ID} warn={startWarning(a, affinityDown)} />
             </>
           )}
@@ -299,32 +329,14 @@ function Overview({ c, h, a, domain, affinityDown }: Ctx) {
               {a.lastMeeting && <>, met {mdy(a.lastMeeting)}</>}
               {a.nextMeeting && <>, <b>next meeting {mdy(a.nextMeeting)}</b></>}</>
               : <span className="dim">not in Affinity</span>}</dd>
-            {a?.lastNote && <><dt>Last note</dt><dd>{mdy(a.lastNote.at)}: <span className="dim">{a.lastNote.text}</span></dd></>}
-            <dt>Last out</dt><dd>{c?.last_out ? mdy(c.last_out) : <span className="dim">none</span>}</dd>
-            <dt>Last in</dt>
-            <dd>{c?.last_in ? <b className="ok-txt">{mdy(c.last_in)}</b> : <span className="dim">never replied</span>}</dd>
-            <dt>Prior check</dt>
-            <dd>
-              {c?.prior_verdict
-                ? <><span className={`pill ${c.prior_verdict === 'clear' ? 'ok' : 'stop'}`}>{c.prior_verdict}</span>{' '}
-                    <span className="dim">{c.prior_source} {mdy(c.prior_checked_on)}</span></>
-                : <span className="dim">none recorded</span>}
-            </dd>
+            {a?.lastNote && <><dt>Last note</dt><dd>
+              <Suspense fallback={<span className="dim">{mdy(a.lastNote.at)}</span>}><NoteLine note={a.lastNote} /></Suspense>
+            </dd></>}
           </dl>
         </div>
       </details>
 
-      {h && (
-        <details className="psec" data-mem="funding">
-          <summary>Funding<span className="count">{money(h.raised) || 'none public'}</span></summary>
-          <div className="psec-body">
-            <dl className="pkv">
-              {h.lastRoundAt && <><dt>Last round</dt><dd>{money(h.lastRoundAmount)} {stageLabel(h.stage)}, {mdy(h.lastRoundAt.slice(0, 10))}</dd></>}
-              {h.investors.length > 0 && <><dt>Investors</dt><dd>{h.investors.join(', ')}</dd></>}
-            </dl>
-          </div>
-        </details>
-      )}
+      {h && <Suspense fallback={null}><Funding {...{ c, h, a, domain, tab: 'overview' }} /></Suspense>}
 
       <div className="flinks plinks">
         <a href={`https://${domain}`} target="_blank" rel="noopener noreferrer">{domain}</a>
@@ -337,13 +349,69 @@ function Overview({ c, h, a, domain, affinityDown }: Ctx) {
   );
 }
 
+/** Last Affinity note as one line of what happened, with its date and a link. */
+async function NoteLine({ note }: { note: NonNullable<AffinityCompany['lastNote']> }) {
+  const g = await noteGist(note.id, note.full);
+  return <>{mdy(note.at)}: {g.line}</>;
+}
+
+/** "Seed Funding Led by Inovia Capital, With US Venture Partners Participating" -> Inovia Capital. */
+function leadFromHeadline(title: string) {
+  const m = title.match(/\b[Ll]ed [Bb]y ([A-Z][\w&.'’ -]+?)(?=,|\s+with\b|\s+and\b|\s+to\b|\s+as\b|\s+for\b|\s*$)/);
+  return m?.[1]?.trim();
+}
+const sameFirm = (a: string, b: string) => {
+  const k = (x: string) => x.toLowerCase().replace(/\b(capital|ventures?|partners|vc|fund|management|llc|lp|the)\b|[^a-z0-9]/g, '');
+  return !!k(a) && (k(a).includes(k(b)) || k(b).includes(k(a)));
+};
+
+/**
+ * Funding: last round (amount, stage, date), its lead, then everyone else. Harmonic's API
+ * lists investors without saying who led (round data needs their Deal Data plan), so the
+ * lead comes from the raise's press headline when there is one.
+ */
+async function Funding(props: Ctx) {
+  const h = props.h!;
+  const feed = await newsFor(props);
+  const near = (d: string) => !h.lastRoundAt || Math.abs(Date.parse(d) - Date.parse(h.lastRoundAt)) < 120 * 864e5;
+  const lead = (feed?.raises ?? []).filter((x) => near(x.date)).map((x) => leadFromHeadline(x.title)).find(Boolean);
+  const leadName = lead ? h.investors.find((i) => sameFirm(i, lead)) ?? lead : undefined;
+  const others = h.investors.filter((i) => !leadName || !sameFirm(i, leadName));
+  return (
+    <details className="psec" data-mem="funding" open>
+      <summary>Funding<span className="count">{h.raised ? `${money(h.raised)} raised` : 'amount not public'}</span></summary>
+      <div className="psec-body">
+        {h.lastRoundAt || h.lastRoundAmount ? (
+          <div className="pround">
+            <div className="pround-top">
+              <b>{h.lastRoundAmount ? money(h.lastRoundAmount) : 'Amount not public'}</b>
+              <span>{stageLabel(h.stage) || 'Last round'}</span>
+              {h.lastRoundAt && <span className="dim">{mdy(h.lastRoundAt.slice(0, 10))}</span>}
+            </div>
+            <dl className="pkv">
+              <dt>Lead</dt>
+              <dd>{leadName ? <><b>{leadName}</b> <span className="dim">(from the press)</span></> : <span className="dim">not public</span>}</dd>
+              {others.length > 0 && <><dt>{leadName ? 'Others' : 'Investors'}</dt><dd>{others.join(', ')}</dd></>}
+            </dl>
+          </div>
+        ) : h.investors.length > 0 ? (
+          <dl className="pkv"><dt>Investors</dt><dd>{h.investors.join(', ')}</dd></dl>
+        ) : (
+          <p className="dim">No public funding.</p>
+        )}
+        {!!h.raised && !!h.lastRoundAmount && h.raised > h.lastRoundAmount * 1.05 &&
+          <p className="dim">{money(h.raised)} raised in total across rounds.</p>}
+      </div>
+    </details>
+  );
+}
+
 /** Everything Affinity logged between the company and Telescope. null = Affinity down. */
 async function teamHistory({ a, domain }: Ctx): Promise<TeamHistory | null> {
   if (!a) return { emails: [], meetings: [] };
   try { return await affinityHistory(domain, a.orgIds); } catch { return null; }
 }
 
-const firstName = (n: string) => n.split(' ')[0];
 
 async function Outreach(props: Ctx & { confirm: boolean }) {
   const { a, affinityDown } = props;
@@ -362,7 +430,7 @@ async function Outreach(props: Ctx & { confirm: boolean }) {
   return (
     <>
       <section className="psec-flat">
-        <h3>Your cadence</h3>
+        <h3>Your emails</h3>
         <YourCadence {...props} />
       </section>
 
@@ -420,24 +488,27 @@ async function Outreach(props: Ctx & { confirm: boolean }) {
   );
 }
 
-function YourCadence({ c, domain, confirm }: Ctx & { confirm: boolean }) {
+const STEP_WORD: Record<string, string> = { sent: 'Sent', drafted: 'Drafted', planned: 'Due', cancelled: 'Stopped', skipped: 'Skipped', failed: 'Failed', bounced: 'Bounced' };
+
+function YourCadence({ c, a, domain, confirm }: Ctx & { confirm: boolean }) {
   if (!c?.sequence_id) {
-    return <p className="dim">No cadence of yours in the tracker.</p>;
+    return c?.replied ? <MyEmails c={c} a={a} /> : <p className="dim">You haven't emailed them.</p>;
   }
   const open = hasOpenSteps(c);
   const draft = c.steps.find((s) => s.status === 'drafted' && s.thread_id);
+  // After a reply the emails that never went out are noise.
+  const shown = c.replied ? c.steps.filter((s) => s.status === 'sent') : liveSteps(c);
   return (
     <div>
-      <p className="phead">{seqHeadline(c)}<span className="count">{c.replied ? 'replied' : 'no reply'}</span></p>
+      <MyEmails c={c} a={a} />
       <div className="panel rows">
-        {c.steps.map((s) => (
+        {shown.map((s) => (
           <div key={s.step_no} className={`row prow st-${s.status}`}>
-            <div className="slot"><b>E{s.step_no}</b><u>{md(s.due_date)}</u></div>
+            <div className="slot"><b>Email {s.step_no}</b></div>
             <div className="body">
-              <div className="head"><b>{s.status}</b>
-                <em>{s.status === 'sent' ? `on ${md(s.sent_at)}` : s.status === 'planned' ? `due ${md(s.due_date)}` : ''}</em>
+              <div className="head"><b>{STEP_WORD[s.status] ?? s.status}</b>
+                <em>{s.status === 'sent' ? md(s.sent_at ?? s.due_date) : s.status === 'planned' ? md(s.due_date) : ''}</em>
               </div>
-              <div className="why">{stepLabel(s)}</div>
             </div>
             <div className="flinks">
               {s.thread_id && <a href={SUPERHUMAN + s.thread_id} target="_blank" rel="noopener noreferrer">Thread</a>}
@@ -445,25 +516,24 @@ function YourCadence({ c, domain, confirm }: Ctx & { confirm: boolean }) {
           </div>
         ))}
       </div>
-      <p className="note">{whyLine(c)}</p>
 
       <div className="pacts">
         {draft && (
           <a className="pbtn" href={SUPERHUMAN + draft.thread_id} target="_blank" rel="noopener noreferrer">
-            Open draft (E{draft.step_no})
+            Open draft (email {draft.step_no})
           </a>
         )}
         {open && !confirm && (
           <Link className="pbtn ghost" href={`/panel?domain=${encodeURIComponent(domain)}&tab=outreach&confirm=cancel`}>
-            Cancel cadence
+            Stop the follow-ups
           </Link>
         )}
         {open && confirm && (
           <form action={cancelSequence} className="pconfirm">
             <input type="hidden" name="domain" value={domain} />
             <input type="hidden" name="tab" value="outreach" />
-            <span>Cancel every open step for {c.company}?</span>
-            <button type="submit" className="pbtn stop">Yes, cancel</button>
+            <span>Stop the remaining follow-up emails to {c.company}?</span>
+            <button type="submit" className="pbtn stop">Yes, stop them</button>
             <Link className="pbtn ghost" href={`/panel?domain=${encodeURIComponent(domain)}&tab=outreach`}>No</Link>
           </form>
         )}
@@ -650,7 +720,7 @@ async function Company({ domain, tab, note, confirm }: { domain: string; tab: Ta
               <button type="submit" className="pbtn">Add to CG Companies</button>
             </form>
           )}
-          {c?.sequence_status === 'active' && <span className="pill r1">cadence live</span>}
+          {c?.sequence_status === 'active' && <span className="pill r1">emailing now</span>}
           {c?.replied && <span className="pill ok">replied</span>}
           {!c && <span className="pill">not in tracker</span>}
         </div>

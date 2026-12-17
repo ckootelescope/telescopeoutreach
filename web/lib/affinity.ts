@@ -22,7 +22,7 @@ export type AffinityCompany = {
   lastMeeting?: string;
   nextMeeting?: string;
   within90: boolean;
-  lastNote?: { at: string; text: string };
+  lastNote?: { id: number; at: string; text: string; full: string; by?: string };
   duplicates: number;          // other Affinity orgs on the same domain
   orgIds: number[];            // every org on this domain, active first (history can be split across them)
 };
@@ -87,13 +87,17 @@ async function fetchCompany(domain: string): Promise<AffinityCompany | null> {
     lastMeeting: dates.last_event_date ?? undefined,
     nextMeeting: dates.next_event_date ?? undefined,
     within90: !!lastInteraction && Date.now() - Date.parse(lastInteraction) < 90 * 864e5,
-    lastNote: last ? { at: last.created_at, text: stripHtml(String(last.content ?? '')).slice(0, 280) } : undefined,
+    lastNote: last ? {
+      id: last.id, at: last.created_at,
+      text: stripHtml(String(last.content ?? '')).slice(0, 280),
+      full: stripHtml(String(last.content ?? '')).slice(0, 6000),
+    } : undefined,
     duplicates: recs.length - 1,
   };
 }
 
 export const affinityCompany = (domain: string) =>
-  unstable_cache(() => fetchCompany(domain), ['affinity-company-v2', domain], { revalidate: HOUR, tags: ['affinity:' + domain] })();
+  unstable_cache(() => fetchCompany(domain), ['affinity-company-v3', domain], { revalidate: HOUR, tags: ['affinity:' + domain] })();
 
 // ---------------------------------------------------------------- team history
 

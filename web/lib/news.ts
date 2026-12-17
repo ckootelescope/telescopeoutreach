@@ -11,7 +11,8 @@ import { unstable_cache } from 'next/cache';
  */
 export type NewsKind = 'funding' | 'm&a' | 'partnership' | 'customer' | 'award' | 'hire' | 'launch' | 'news';
 export type NewsItem = { date: string; title: string; source: string; url: string; kind: NewsKind };
-export type NewsFeed = { checked: string; terms: string[]; items: NewsItem[] };
+/** raises: every funding headline seen, before duplicates collapse (the lead is often only in one). */
+export type NewsFeed = { checked: string; terms: string[]; items: NewsItem[]; raises: { date: string; title: string }[] };
 
 export const NEWS_LABEL: Record<NewsKind, string> = {
   funding: 'Funding', 'm&a': 'M&A', partnership: 'Partnership', customer: 'Customer',
@@ -24,7 +25,7 @@ const KINDS: [NewsKind, RegExp][] = [
   ['m&a', /\bacquir|\bacquisition\b|\bmerg(er|es|ed)\b|\bbuys\b/],
   ['partnership', /\bpartner(s|ship)?\b|\bteams up\b|\bintegrat(es|ion)\b|\bcollaborat/],
   ['customer', /\bselects?\b|\bdeploys?\b|\badopts?\b|\bchooses\b|\bcustomer\b|\bcontract\b|\bwins\b/],
-  ['award', /\baward|\bnamed (to|a|one)\b|\blist\b|\branked\b|\bwinner\b|\brecogni[sz]/],
+  ['award', /\bwins? .*\b(grant|award|prize|competition|challenge)\b|\bgrant\b|\baward|\bnamed (to|a|one)\b|\blist\b|\branked\b|\bwinner\b|\brecogni[sz]/],
   ['hire', /\bappoints?\b|\bhires?\b|\bjoins\b|\bnames .*\b(ceo|cto|cfo|coo|chief|head|president)\b/],
   ['launch', /\blaunch|\bunveil|\bintroduc|\bexpands?\b|\bdebuts?\b/],
 ];
@@ -60,7 +61,7 @@ const escRx = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, (m) => '\\' + m);
 
 // Title-case headlines ("AI Startup Adam Raises $4M") put capitals around a real company name too.
 const BEFORE_OK = /^(ai|startup|company|platform|firm|unicorn|tech|robotics|saas|fintech|insurtech|proptech|the|by|from|with|and|for|at|on|to|of|in|how|why)$/i;
-const AFTER_OK = /^(raises|raised|secures|lands|lands|announces|launches|unveils|introduces|debuts|expands|partners|acquires|acquired|closes|hires|appoints|names|named|wins|adds|opens|releases|ships|rolls|signs|selected|selects|is|has|and|to|for|with|in|at|on|ai|inc|labs|technologies|says)$/i;
+const AFTER_OK = /^(raises|raised|secures|lands|lands|announces|launches|unveils|introduces|debuts|expands|partners|acquires|acquired|closes|hires|appoints|names|named|wins|adds|opens|releases|ships|rolls|signs|selected|selects|is|has|and|to|for|with|in|at|on|ai|inc|labs|technologies|says|powers|helps|brings|gets|builds|makes|takes|teams|receives|earns|awarded|tapped|chosen|integrates|automates|uses|offers|delivers|enables|transforms|aims|plans|reaches|hits|surpasses|crosses|doubles|grows|brings|now|will|named|joins forces|unlocks|cuts|saves|streamlines|modernizes|modernises|scales|serves|wants|goes|bets|backs|nabs|snags|bags|scores|clinches|inks)$/i;
 
 /** For an ordinary-word name ("Adam", "Verdant"), a headline where the name runs into a
  *  capitalised word that reads as a person or another brand ("Adam Leyland joins",
@@ -96,7 +97,14 @@ async function fetchNews(name: string, domain: string, people: string[], terms: 
   // One-word market terms ("Logistics") match any namesake's article; keep the specific ones.
   const ors = [...people.slice(0, 2), ...terms.filter((t) => !plain || t.includes(' ')), domain]
     .filter(Boolean).map((t) => `"${t}"`);
-  const raws = await pull(`"${n}" (${ors.join(' OR ')}) when:365d`);
+  // The name with the company's own domain is the most precise search there is: its hits skip
+  // the namesake filter. It runs on its own so a broad query's noise can't crowd it out.
+  // Only when the domain says more than the name: Google reads "adam.new" as "adam new", which
+  // matches every Adam, but "hollygov.com" only matches Holly the company.
+  const flat = (x: string) => x.toLowerCase().replace(/[^a-z0-9]/g, '');
+  const exact = domain && flat(domain.split('.')[0]) !== flat(n) ? await pull(`"${n}" "${domain}" when:365d`) : [];
+  const exactSet = new Set(exact);
+  const raws = [...exact, ...await pull(`"${n}" (${ors.join(' OR ')}) when:365d`)];
   // The narrow query misses established companies whose articles name no founder or
   // market word. A distinctive name is safe to search on its own.
   if (raws.length < 3 && distinctive(n)) raws.push(...await pull(`"${n}" when:365d`));
@@ -105,6 +113,7 @@ async function fetchNews(name: string, domain: string, people: string[], terms: 
   const seen: Set<string>[] = [];
   const items: NewsItem[] = [];
   const events: { kind: NewsKind; t: number }[] = [];
+  const raises: { date: string; title: string }[] = [];
   for (const raw of raws) {
     let title = tag(raw, 'title');
     const source = tag(raw, 'source');
@@ -112,7 +121,7 @@ async function fetchNews(name: string, domain: string, people: string[], terms: 
     if (source && title.endsWith(` - ${source}`)) title = title.slice(0, -(source.length + 3));
     // An ordinary-word name must appear capitalised ("Civic", not "civic bodies").
     if (!new RegExp(`\\b${escRx(n)}\\b`, plain ? '' : 'i').test(title)) continue;
-    if (plain && namesake(title, n)) continue;
+    if (plain && !exactSet.has(raw) && namesake(title, n)) continue;
     if (stem && hostOf(srcUrl).includes(stem)) continue; // the company's own blog or press page
     // The same release syndicated with small edits: mostly the same words.
     const words = new Set((title.toLowerCase().match(/[a-z0-9$]+/g) ?? []).filter((w) => !STOP.has(w)));
@@ -124,6 +133,7 @@ async function fetchNews(name: string, domain: string, people: string[], terms: 
     const d = Date.parse(tag(raw, 'pubDate'));
     const low = title.toLowerCase();
     const kind = KINDS.find(([, rx]) => rx.test(low))?.[0] ?? 'news';
+    if (kind === 'funding') raises.push({ date: Number.isFinite(d) ? new Date(d).toISOString().slice(0, 10) : '', title });
     // One raise or acquisition gets rewritten by every outlet: keep the first (best-ranked) within two weeks.
     if ((kind === 'funding' || kind === 'm&a') && Number.isFinite(d) &&
       events.some((e) => e.kind === kind && Math.abs(e.t - d) < 14 * 864e5)) continue;
@@ -135,8 +145,8 @@ async function fetchNews(name: string, domain: string, people: string[], terms: 
     });
   }
   items.sort((a, b) => b.date.localeCompare(a.date));
-  return { checked: new Date().toISOString(), terms: ors, items: items.slice(0, 12) };
+  return { checked: new Date().toISOString(), terms: ors, items: items.slice(0, 12), raises };
 }
 
 export const companyNews = (name: string, domain: string, people: string[], terms: string[]) =>
-  unstable_cache(() => fetchNews(name, domain, people, terms), ['news-v4', domain, name], { revalidate: 86400, tags: ['news:' + domain] })();
+  unstable_cache(() => fetchNews(name, domain, people, terms), ['news-v7', domain, name], { revalidate: 86400, tags: ['news:' + domain] })();

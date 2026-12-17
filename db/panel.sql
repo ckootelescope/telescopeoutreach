@@ -25,6 +25,12 @@ mail as (
     from email_event
    group by company_id
 ),
+last_reply as (
+  select distinct on (company_id) company_id, sent_at, sender_email, subject, snippet
+    from email_event
+   where direction = 'in'
+   order by company_id, sent_at desc
+),
 latest_check as (
   select distinct on (company_id) company_id, verdict, source, detail, checked_on
     from prior_check
@@ -59,10 +65,15 @@ select d.domain,
        pc.verdict          as prior_verdict,
        pc.source           as prior_source,
        pc.detail           as prior_detail,
-       pc.checked_on       as prior_checked_on
+       pc.checked_on       as prior_checked_on,
+       lr.sent_at          as last_reply_at,
+       lr.sender_email     as last_reply_from,
+       lr.subject          as last_reply_subject,
+       lr.snippet          as last_reply_snippet
   from domains d
   join company c          on c.id = d.company_id
   left join latest_seq q  on q.company_id = c.id
   left join contact ct    on ct.id = q.contact_id
   left join mail m        on m.company_id = c.id
-  left join latest_check pc on pc.company_id = c.id;
+  left join latest_check pc on pc.company_id = c.id
+  left join last_reply lr   on lr.company_id = c.id;

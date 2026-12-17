@@ -126,7 +126,10 @@ async function main() {
     if (seenMsg.has(key)) return;
     seenMsg.add(key);
     found.push({ ...row, message_id: m.id, thread_id: threadId, from,
-      subject: h.subject || null, ts: Number(m.internalDate) });
+      subject: h.subject || null, ts: Number(m.internalDate),
+      // Gmail's preview of the body comes free with format=metadata. The panel shows
+      // it as "what they said last".
+      snippet: m.snippet ? String(m.snippet).slice(0, 400) : null });
   };
 
   // Pass 1: the cadence threads. Cheap, exact, and catches the common case.
@@ -214,11 +217,13 @@ async function main() {
   for (const f of found) {
     const r = await c.query(
       `insert into email_event (contact_id, company_id, direction, sender_email, peer_email,
-                                thread_id, message_id, subject, sent_at, source)
-       values ($1,$2,'in',$3,$4,$5,$6,$7,$8,'gmail') on conflict (message_id) do nothing returning id`,
+                                thread_id, message_id, subject, sent_at, source, snippet)
+       values ($1,$2,'in',$3,$4,$5,$6,$7,$8,'gmail',$9)
+       on conflict (message_id) do update set snippet = coalesce(email_event.snippet, excluded.snippet)
+       returning (xmax = 0) as inserted`,
       [f.contact_id, f.company_id, f.from, f.email, f.thread_id, f.message_id, f.subject,
-       new Date(f.ts).toISOString()]);
-    if (r.rows.length) ev++;
+       new Date(f.ts).toISOString(), f.snippet]);
+    if (r.rows[0]?.inserted) ev++;
   }
   for (const seqId of bySeq.keys()) {
     // 'drafted' has to be in scope, not just 'planned'. A step whose draft is
