@@ -39,15 +39,30 @@ async function fetchCompany(domain: string): Promise<HarmonicCompany | null> {
   if (!c?.name) return null;
 
   // Founders: current people whose title says founder or CEO, at most four.
-  const urns: string[] = (c.people ?? [])
-    .filter((p: any) => p.is_current_position !== false && /founder|\bceo\b|chief executive/i.test(p.title ?? ''))
-    .slice(0, 4).map((p: any) => p.person);
-  const titles = new Map<string, string>((c.people ?? []).map((p: any) => [p.person, p.title]));
+  // Harmonic lists a person once per role (Founder, then CEO), so merge by person:
+  // one entry each, with their roles joined.
+  const leaders = (c.people ?? []).filter((p: any) =>
+    p.person && p.is_current_position !== false && /founder|\bceo\b|chief executive/i.test(p.title ?? ''));
+  const titles = new Map<string, string>();
+  for (const p of leaders) {
+    const t = titles.get(p.person);
+    if (!t) titles.set(p.person, p.title ?? '');
+    else if (p.title && !t.toLowerCase().includes(String(p.title).toLowerCase())) titles.set(p.person, `${t}, ${p.title}`);
+  }
+  const urns = [...titles.keys()].slice(0, 4);
   let founders: HarmonicFounder[] = [];
   if (urns.length) {
     const ps = await hget('/persons?' + urns.map((u) => 'urns=' + encodeURIComponent(u)).join('&'));
     const arr: any[] = Array.isArray(ps) ? ps : ps?.results ?? [];
-    founders = arr.map((p) => {
+    const seen = new Set<string>();
+    founders = arr.filter((p) => {
+      // Same person twice: by record id, or by name (Harmonic sometimes holds a second,
+      // stale profile for one person, e.g. two LinkedIn URLs). Keep the first.
+      const keys = [p.entity_urn, String(p.full_name ?? '').trim().toLowerCase()].filter(Boolean);
+      if (!keys.length || keys.some((k) => seen.has(k))) return false;
+      keys.forEach((k) => seen.add(k));
+      return true;
+    }).map((p) => {
       const schools = [...new Set<string>((p.education ?? []).map((e: any) => e.school?.name).filter(Boolean))];
       return {
         name: p.full_name,
@@ -84,4 +99,4 @@ async function fetchCompany(domain: string): Promise<HarmonicCompany | null> {
 }
 
 export const harmonicCompany = (domain: string) =>
-  unstable_cache(() => fetchCompany(domain), ['harmonic-company', domain], { revalidate: DAY, tags: ['harmonic:' + domain] })();
+  unstable_cache(() => fetchCompany(domain), ['harmonic-company-v3', domain], { revalidate: DAY, tags: ['harmonic:' + domain] })();

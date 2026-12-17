@@ -233,7 +233,7 @@ function Overview({ c, h, a, domain, affinityDown }: Ctx) {
         <summary>Founders<span className="count">{founders.length || (c?.founder ? 1 : 0)}</span></summary>
         <div className="psec-body">
           {founders.map((f) => (
-            <div className="pfounder" key={f.name}>
+            <div className="pfounder" key={f.linkedin ?? f.name}>
               <div>
                 <b>{f.name}</b> <span className="dim">{f.title}</span>
                 {f.schoolMatch && <div><span className="pill ok">{f.schoolMatch}</span></div>}
