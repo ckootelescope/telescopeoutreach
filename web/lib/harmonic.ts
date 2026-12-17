@@ -25,6 +25,7 @@ export type HarmonicCompany = {
   headcountSeries: { t: string; v: number }[];        // oldest first
   growth: { label: string; pct: number; from: number }[]; // vs 30/90/180/365 days ago
   departments: { name: string; n: number }[];          // largest first
+  markets: string[];                                   // Harmonic market tags
 };
 
 const DEPT = (k: string) => k.replace('headcount_', '').replace('_', ' ').replace(/^\w/, (x) => x.toUpperCase());
@@ -116,9 +117,10 @@ async function fetchCompany(domain: string): Promise<HarmonicCompany | null> {
     linkedin: c.socials?.LINKEDIN?.url ?? undefined,
     url: `https://console.harmonic.ai/dashboard/company/${c.id}`,
     founders,
+    markets: (c.tags_v2 ?? []).filter((t: any) => /MARKET/.test(t.type ?? '')).map((t: any) => t.display_value).filter(Boolean),
     ...headcountOf(c.traction_metrics),
   };
 }
 
 export const harmonicCompany = (domain: string) =>
-  unstable_cache(() => fetchCompany(domain), ['harmonic-company-v4', domain], { revalidate: DAY, tags: ['harmonic:' + domain] })();
+  unstable_cache(() => fetchCompany(domain), ['harmonic-company-v5', domain], { revalidate: DAY, tags: ['harmonic:' + domain] })();

@@ -1,5 +1,6 @@
 import './panel.css';
 import Link from 'next/link';
+import { Suspense } from 'react';
 import { redirect } from 'next/navigation';
 import { resolveRef, searchCompanies } from '@/lib/lookup';
 import { db } from '@/lib/supabase';
@@ -9,7 +10,9 @@ import {
   loadDashboard, longDate, callState, breakInOpen, htcOpen, host, todayPT,
   CallPrepSection, BreakInSection, EscalateSection, LinkRow,
 } from '../dashboard/sections';
-import { addToCG, cancelSequence } from './actions';
+import { addToCG, cancelSequence, refreshNews } from './actions';
+import { companyNews, marketTerms, NEWS_LABEL, type NewsFeed } from '@/lib/news';
+import { DigNews } from './news';
 import { StartOutreach } from './start-outreach';
 import { PrepBrief } from './calls';
 import { SectionMemory } from './section-memory';
@@ -49,7 +52,7 @@ type PanelCompany = {
   prior_checked_on: string | null;
 };
 
-const TABS = ['overview', 'outreach', 'calls'] as const;
+const TABS = ['overview', 'outreach', 'calls', 'news'] as const;
 type Tab = (typeof TABS)[number];
 
 const SUPERHUMAN = 'https://mail.superhuman.com/calvin@telescopepartners.com/thread/';
@@ -189,6 +192,7 @@ function Overview({ c, h, a, domain, affinityDown }: Ctx) {
   return (
     <>
       {h?.oneLiner && <p className="pone">{h.oneLiner}</p>}
+      <Suspense fallback={null}><NewsHighlights {...{ c, h, a, domain, tab: 'overview' }} /></Suspense>
       <div className="pchips">
         {h?.location && <span className="pill">{h.location}</span>}
         {a?.tpStatus && <span className="pill r1">{a.tpStatus}</span>}
@@ -534,6 +538,77 @@ async function Calls(props: Ctx) {
   );
 }
 
+/** Google News for this company. Null when Google did not answer (not cached; next load retries). */
+async function newsFor({ c, h, domain }: Ctx): Promise<NewsFeed | null> {
+  const name = h?.name ?? c?.company ?? domain.split('.')[0];
+  try {
+    return await companyNews(name, domain, (h?.founders ?? []).map((f) => f.name), marketTerms(h?.markets ?? []));
+  } catch {
+    return null;
+  }
+}
+
+const HIGHLIGHT = new Set(['funding', 'm&a', 'hire', 'partnership', 'customer']);
+
+/** Overview: up to two big recent items (last 90 days) so a raise or a hire shows at a glance. */
+async function NewsHighlights(props: Ctx) {
+  const feed = await newsFor(props);
+  const cut = new Date(Date.now() - 90 * 864e5).toISOString().slice(0, 10);
+  const hits = (feed?.items ?? []).filter((x) => HIGHLIGHT.has(x.kind) && x.date >= cut).slice(0, 2);
+  if (!hits.length) return null;
+  return (
+    <div className="phl">
+      {hits.map((x) => (
+        <div key={x.url} className="pnews-meta">
+          <span className={`pnews-kind k-${x.kind.replace(/\W/g, '')}`}>{NEWS_LABEL[x.kind]}</span>
+          <span>{md(x.date)}</span>
+          <a href={x.url} target="_blank" rel="noopener noreferrer">{x.title}</a>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** News tab: the free Google News feed (a day's cache), then Dig deeper (host job). */
+async function News(props: Ctx) {
+  const { domain } = props;
+  const feed = await newsFor(props);
+  return (
+    <>
+      <section className="psec-flat">
+        <h3>In the news<span className="count">{feed ? `${feed.items.length} in the last year` : ''}</span></h3>
+        {!feed ? (
+          <p className="pflash err">Google News is not answering right now. Check again in a minute.</p>
+        ) : feed.items.length === 0 ? (
+          <p className="dim">Nothing in the news in the last year. Usual for an early company; Dig deeper checks LinkedIn and Affinity notes.</p>
+        ) : (
+          <ul className="pnews">
+            {feed.items.map((x) => (
+              <li key={x.url}>
+                <div className="pnews-meta">
+                  <span className={`pnews-kind k-${x.kind.replace(/\W/g, '')}`}>{NEWS_LABEL[x.kind]}</span>
+                  <span>{[mdy(x.date), x.source].filter(Boolean).join(' · ')}</span>
+                </div>
+                <a href={x.url} target="_blank" rel="noopener noreferrer">{x.title}</a>
+              </li>
+            ))}
+          </ul>
+        )}
+        <form action={refreshNews} className="pnews-foot">
+          <span>Google News, free{feed ? ` · checked ${mdy(feed.checked)}` : ''}</span>
+          <input type="hidden" name="domain" value={domain} />
+          <button type="submit" className="pbtn ghost">Check again</button>
+        </form>
+      </section>
+
+      <section className="psec-flat">
+        <h3>Dig deeper</h3>
+        <DigNews domain={domain} extensionId={PANEL_EXTENSION_ID} seenTitles={(feed?.items ?? []).map((x) => x.title)} />
+      </section>
+    </>
+  );
+}
+
 async function Company({ domain, tab, note, confirm }: { domain: string; tab: Tab; note?: string; confirm: boolean }) {
   // A down service is not the same as "no record": say so, and hide Add.
   const settle = <T,>(p: Promise<T>) => p.then((v) => ({ v, down: false }), () => ({ v: null as T | null, down: true }));
@@ -598,6 +673,7 @@ async function Company({ domain, tab, note, confirm }: { domain: string; tab: Ta
       {tab === 'overview' && <><Overview {...ctx} /><SectionMemory /></>}
       {tab === 'outreach' && <Outreach {...ctx} confirm={confirm} />}
       {tab === 'calls' && <Calls {...ctx} />}
+      {tab === 'news' && <News {...ctx} />}
     </div>
   );
 }

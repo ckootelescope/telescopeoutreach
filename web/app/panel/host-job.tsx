@@ -9,7 +9,7 @@ import { useEffect, useState } from 'react';
  * kind and domain, so a company's prep brief and outreach run never overwrite
  * each other. A run can carry Calvin's answer to a previous stop (guidance).
  */
-export type HostKind = 'start_outreach' | 'call_prep';
+export type HostKind = 'start_outreach' | 'call_prep' | 'news';
 
 export type HostJob<S = any> = {
   state?: 'queued' | 'running' | 'done' | 'failed'; step?: string | null; error?: string | null;

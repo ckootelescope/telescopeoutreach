@@ -16,8 +16,8 @@ Rails (plan section 7, carried over from Bhargav's kit):
     appended to state/would_write.jsonl. The draft is real and unsent.
   * One run at a time. Every run's stream is saved to runs/.
 
-Jobs (KINDS below): start_outreach drafts Email 1 in Superhuman. call_prep is read-only:
-it researches and returns a brief, and any tool that creates, updates or writes kills
+Jobs (KINDS below): start_outreach drafts Email 1 in Superhuman. call_prep and news are
+read-only: they research and return a brief or news items, and any tool that creates, updates or writes kills
 the run. (Call notes reach Affinity through Granola's own integration.)
 
 Messages in:   {"type":"ping"}  {"type":"run","job":{"kind":"call_prep","domain":"x.com"}}
@@ -74,6 +74,7 @@ PROMPTS_DIR = os.path.join(HERE, "prompts")
 KINDS = {
     "start_outreach": {"readonly": False, "label": "Start outreach"},
     "call_prep": {"readonly": True, "label": "Prep brief", "timeout_minutes": 15, "max_turns": 80},
+    "news": {"readonly": True, "label": "Dig deeper", "timeout_minutes": 10, "max_turns": 50},
 }
 # Allowlist entries a read-only job never gets, whatever config.json says.
 READONLY_DROP = ("create_or_update_draft", "Write(", "Edit(", "block2_edits")

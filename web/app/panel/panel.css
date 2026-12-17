@@ -200,3 +200,20 @@ details.psec > summary .count{margin-left:auto;color:var(--ink);letter-spacing:.
 .panswer textarea{width:100%;box-sizing:border-box;font:13px/1.4 inherit;padding:8px 10px;border:1px solid var(--line);
   border-radius:var(--r);background:var(--sunk);color:inherit;resize:vertical}
 .panswer .pbtn{align-self:flex-start}
+
+/* ---- News ---- */
+.pnews{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
+.pnews li{display:flex;flex-direction:column;gap:2px}
+.pnews li a{color:inherit;text-decoration:none;font-weight:500;line-height:1.35}
+.pnews li a:hover{text-decoration:underline}
+.pnews li p{margin:0;font-size:12px}
+.pnews-meta{display:flex;gap:8px;align-items:center;font-size:11px;color:var(--dim)}
+.pnews-kind{font-size:10px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;padding:1px 6px;border-radius:4px;
+  background:var(--sunk);color:var(--dim)}
+.pnews-kind.k-funding,.pnews-kind.k-ma{background:color-mix(in srgb,#00A44F 16%,transparent);color:inherit}
+.pnews-foot{display:flex;justify-content:space-between;align-items:center;font-size:11px;color:var(--dim);margin-top:8px}
+.pdig{display:flex;flex-direction:column;gap:8px;width:100%}
+.pdig h4{margin:6px 0 0;font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--dim)}
+.phl{display:flex;flex-direction:column;gap:4px;margin:8px 0}
+.phl a{color:inherit;text-decoration:none;font-size:13px}
+.phl a:hover{text-decoration:underline}

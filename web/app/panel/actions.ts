@@ -111,3 +111,11 @@ export async function cancelSequence(formData: FormData) {
   revalidatePath('/panel');
   redirect(back(domain, tab, 'Cancel queued. The robot runs it on its next tick (within 15 minutes, weekdays).'));
 }
+
+/** News tab "Check again": drop the day's cached Google News pull for this company. */
+export async function refreshNews(form: FormData) {
+  const domain = String(form.get('domain') ?? '').toLowerCase().trim();
+  if (!domain) return;
+  revalidateTag('news:' + domain);
+  redirect(`/panel?domain=${encodeURIComponent(domain)}&tab=news`);
+}

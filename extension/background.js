@@ -39,7 +39,7 @@ chrome.commands?.onCommand.addListener((cmd, tab) => {
 // panel.js forwards to the /panel iframe. Local (not session) storage, so a
 // finished run's result is still there after Chrome restarts. Kept 7 days.
 const HOST = "com.telescope.os_panel";
-const KINDS = ["start_outreach", "call_prep"];
+const KINDS = ["start_outreach", "call_prep", "news"];
 const keyOf = (kind, domain) => `${kind || "start_outreach"}:${domain}`;
 let port = null;
 
