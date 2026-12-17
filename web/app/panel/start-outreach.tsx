@@ -10,7 +10,7 @@ import { useHostJob, JobProgress, JobCost } from './host-job';
  * same way. Outside the extension (a normal tab) the button explains that.
  */
 type Summary = {
-  status?: 'drafted' | 'stopped'; reason?: string; options?: string[]; company?: string; founder?: string;
+  status?: 'drafted' | 'stopped'; kind?: 'round1' | 'reengagement'; reason?: string; options?: string[]; company?: string; founder?: string;
   email?: string; subject?: string; block2?: string; how_i_got_there?: string[]; flags?: string[];
   sheet?: { status?: 'added' | 'already_listed' | 'failed'; row?: number; reason?: string };
 };
@@ -78,7 +78,7 @@ export function StartOutreach({ domain, extensionId, warn }: { domain: string; e
       {job?.state === 'done' && s?.status === 'drafted' && (
         <div className="presult">
           <p className="pflash">
-            Draft created for {s.founder || 'the founder'}{s.email ? ` (${s.email})` : ''}. Review it in Superhuman and send when ready.
+            {s.kind === 'reengagement' ? 'Re-engagement draft' : 'Draft'} created for {s.founder || 'the founder'}{s.email ? ` (${s.email})` : ''}. Review it in Superhuman and send when ready.
             {job.writes_on === false && ' Test mode: other writes were skipped and logged.'}
           </p>
           {(() => {

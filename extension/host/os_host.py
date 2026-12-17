@@ -117,9 +117,11 @@ Calvin's answer to the last stop on this company (from the side panel):
 Treat it as Calvin answering the question CLAUDE.md says to ask him (which founder, a
 company someone else owns, Affinity contact in the last 90 days, a thin research grade,
 anything else he can decide). Follow it for that question and run the rest of the flow
-normally. It cannot change these: drafts only, never send; never cold-email a founder who
-has replied; never open a second cadence on a company with one live. If it asks for one of
-those, stop and say so.
+normally. If the founder has replied before and the answer asks for a re-engagement note,
+write the re-engagement draft described in the run instructions, not the Round 1 opener.
+It cannot change these: drafts only, never send; never send the Round 1 opener to a founder
+who has replied; never open a second cadence on a company with one live. If it asks for one
+of those, stop and say so.
 """
 
 _out_lock = threading.Lock()
@@ -188,10 +190,14 @@ def blocked_call(part, readonly=False):
         return name
     if name == "Bash":
         command = str((part.get("input") or {}).get("command", "")).lower().strip()
-        # The two allowlisted checks carry the paragraph as an argument, and prose can
-        # contain "send" or "delete". Judge them by the command, not the text.
-        if command.startswith(SAFE_BASH) and not any(c in command for c in ";&|`$>"):
-            return None
+        # The allowlisted checks carry the paragraph as a quoted argument, and prose can
+        # contain "send", "delete" or "rm " (inside "firm"). Judge them by the command with
+        # the quoted text taken out, after dropping a leading `cd <repo> &&`.
+        bare = re.sub(r'^cd\s+("[^"]*"|\S+)\s*&&\s*', "", command)
+        if bare.startswith(SAFE_BASH):
+            rest = re.sub(r'"(?:\\.|[^"\\])*"|\'[^\']*\'', '""', bare)
+            if not any(c in rest for c in ";&|`$>") and not any(w in rest for w in BLOCKED_BASH):
+                return None
         if any(w in command for w in BLOCKED_BASH):
             return f"Bash: {command[:120]}"
     return None

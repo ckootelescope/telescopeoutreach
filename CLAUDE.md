@@ -497,6 +497,12 @@ Once Start outreach has created the draft, it inserts one row under the last com
 the Pipeline block of the Physical Economy tab (CG + CK Master Pipeline) and fills A:Q from
 the research. It skips companies already on that tab. `sheet_guard()` in `os_host.py` kills
 the run on any other Sheets write. This runs whether or not `writes_on` is set (2026-12-17).
+Panel runs stop only on: a live or finished own cadence, a founder who replied, team contact
+in the last 90 days, a non-CK owner in column H, or a guard check that could not run.
+Two co-founders, a colleague's no-reply emails over 90 days old, Affinity's CG Companies
+list and research grade C are drafted with a flag instead. Calvin's panel answer can turn a
+replied-founder stop into a re-engagement draft, never a Round 1 opener (2026-12-17). Full
+rules in `extension/host/prompts/start_outreach.md`; interactive `/outreach` is unchanged.
 
 **There are no Windows scheduled tasks.** `TelescopeFollowupScheduler` and
 `TelescopeMarketOutreachDaily` were retired on 2026-09-24. Their full mailbox sweeps

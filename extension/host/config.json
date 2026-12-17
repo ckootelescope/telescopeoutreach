@@ -64,7 +64,24 @@
     "mcp__claude_ai_Affinity__get_company_list_entries",
     "mcp__claude_ai_Affinity__get_entity_fields",
     "mcp__claude_ai_Affinity__query_notes",
-    "mcp__claude_ai_Affinity__search_notes"
+    "mcp__claude_ai_Affinity__search_notes",
+    "mcp__claude_ai_Affinity__get_single_list_entry",
+    "mcp__claude_ai_Affinity__get_person_list_entries",
+    "mcp__claude_ai_Affinity__get_list_info",
+    "mcp__claude_ai_Affinity__get_lists",
+    "mcp__claude_ai_Affinity__get_list_fields",
+    "mcp__claude_ai_Affinity__get_company_relationships",
+    "mcp__claude_ai_Affinity__get_person_relationships",
+    "mcp__claude_ai_Affinity__get_persons_info",
+    "mcp__claude_ai_Affinity__get_field_value_changes",
+    "mcp__claude_ai_Affinity__get_opportunities_info",
+    "mcp__claude_ai_Affinity__search_opportunities",
+    "mcp__claude_ai_Affinity__search_list_entries",
+    "mcp__claude_ai_Affinity__get_saved_view_list_entries",
+    "mcp__claude_ai_Affinity__get_entities_attached_to_note",
+    "mcp__claude_ai_Affinity__get_users",
+    "mcp__claude_ai_Affinity__get_current_user",
+    "mcp__claude_ai_Affinity__get_coworker_connections"
   ],
   "disallowed_tools": [
     "Skill",
@@ -103,12 +120,12 @@
     "mcp__claude_ai_Affinity__merge_companies",
     "mcp__claude_ai_Affinity__merge_persons",
     "mcp__claude_ai_Apollo_io__apollo_emailer_messages_send_now",
-    "mcp__claude_ai_Google_Sheets__update_values",
     "mcp__claude_ai_Google_Sheets__append_values",
     "mcp__claude_ai_Google_Sheets__batch_clear_values",
     "mcp__claude_ai_Google_Calendar__create_event",
     "mcp__claude_ai_Google_Calendar__delete_event",
-    "mcp__claude_ai_Google_Calendar__update_event"
+    "mcp__claude_ai_Google_Calendar__update_event",
+    "mcp__claude_ai_Google_Sheets__update_formulas"
   ],
   "readonly_extra_tools": [
     "mcp__claude_ai_Google_Calendar__list_events",
