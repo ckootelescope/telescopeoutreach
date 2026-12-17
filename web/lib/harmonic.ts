@@ -24,11 +24,13 @@ export type HarmonicCompany = {
   linkedin?: string; url: string; founders: HarmonicFounder[];
 };
 
+/** Throws on failure (not cached) so the panel can say Harmonic is unreachable; 404 means no match. */
 async function hget(path: string, init?: RequestInit) {
   const key = process.env.HARMONIC_API_KEY;
-  if (!key) return null;
+  if (!key) throw new Error('HARMONIC_API_KEY is not set');
   const r = await fetch(API + path, { ...init, headers: { apikey: key }, cache: 'no-store' });
-  if (!r.ok) return null;
+  if (r.status === 404) return null;
+  if (!r.ok) throw new Error(`Harmonic ${r.status}`);
   return r.json();
 }
 
@@ -82,4 +84,4 @@ async function fetchCompany(domain: string): Promise<HarmonicCompany | null> {
 }
 
 export const harmonicCompany = (domain: string) =>
-  unstable_cache(() => fetchCompany(domain).catch(() => null), ['harmonic-company', domain], { revalidate: DAY, tags: ['harmonic:' + domain] })();
+  unstable_cache(() => fetchCompany(domain), ['harmonic-company', domain], { revalidate: DAY, tags: ['harmonic:' + domain] })();

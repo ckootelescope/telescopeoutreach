@@ -15,6 +15,8 @@ mid-run, so:
   90 days, research grade C, ambiguous founder): STOP before drafting and explain why in the
   summary. A company that is not in the pipeline sheet, or has a blank owner, is Calvin's:
   draft it and add "not in the pipeline sheet" to flags.
+- If a guard check cannot be completed (Affinity, the tracker lookup or followups.json
+  unavailable or erroring), STOP and say which. A check that did not run is not a pass.
 - Drafts only. Create the Email 1 draft in Superhuman with create_or_update_draft,
   type "new", to = the founder's email only. Never send anything.
 - Do NOT run new_cadence.js, do NOT create calendar events, do NOT write to Affinity, Gmail

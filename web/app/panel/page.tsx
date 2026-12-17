@@ -1,5 +1,7 @@
 import './panel.css';
 import Link from 'next/link';
+import { redirect } from 'next/navigation';
+import { resolveRef, searchCompanies } from '@/lib/lookup';
 import { db } from '@/lib/supabase';
 import { harmonicCompany, type HarmonicCompany } from '@/lib/harmonic';
 import { affinityCompany, type AffinityCompany } from '@/lib/affinity';
@@ -10,6 +12,7 @@ import {
 import { addToCG, cancelSequence } from './actions';
 import { StartOutreach } from './start-outreach';
 import { PrepBrief, LogCall } from './calls';
+import { SectionMemory } from './section-memory';
 import { CallCard, type CallItem } from '../dashboard/call-card';
 import { PANEL_EXTENSION_ID } from '@/lib/session';
 
@@ -115,7 +118,8 @@ function seqHeadline(c: PanelCompany) {
 }
 
 /** Why a Start outreach run will likely stop (CLAUDE.md guards), shown before it runs. */
-function startWarning(a: AffinityCompany | null) {
+function startWarning(a: AffinityCompany | null, affinityDown?: boolean) {
+  if (affinityDown) return 'Affinity is not answering, so the 90-day check could not be shown here. The run checks it again and stops if it cannot.';
   if (a?.within90) return 'Affinity shows contact in the last 90 days, so the run will stop and report.';
   const others = (a?.tpOwners ?? []).filter((o) => o !== 'Calvin');
   if (others.length && !a?.tpOwners.includes('Calvin')) return `Owner is ${others.join(', ')}, not Calvin. The run will check the pipeline sheet and may stop.`;
@@ -132,13 +136,13 @@ const Ic = {
   open: <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="M9 2.5h4.5V7M13.5 2.5 7 9M11.5 9.5v3.5a.5.5 0 0 1-.5.5H3a.5.5 0 0 1-.5-.5V5a.5.5 0 0 1 .5-.5h3.5"/></svg>,
 };
 
-function Bar({ domain, home }: { domain?: string; home: boolean }) {
+function Bar({ domain, home, q }: { domain?: string; home: boolean; q?: string }) {
   return (
     <header className="pbar">
       <Link className="brand" href="/panel">Telescope OS</Link>
       <form action="/panel" method="get" role="search">
-        <input type="search" name="domain" placeholder="company.com" defaultValue={domain ?? ''}
-          aria-label="Look up a company by domain" />
+        <input type="search" name="q" placeholder="Company, person or domain" defaultValue={q ?? domain ?? ''}
+          aria-label="Look up a company, person or domain" />
       </form>
       <Link className="picon" href="/panel" title="Home" aria-current={home ? 'page' : undefined}>{Ic.home}</Link>
       <a className="picon" href="/dashboard" target="_blank" rel="noopener noreferrer" title="Open Telescope OS">{Ic.open}</a>
@@ -172,9 +176,9 @@ async function Home() {
 
 // ---------------------------------------------------------------- company
 
-type Ctx = { c: PanelCompany | null; h: HarmonicCompany | null; a: AffinityCompany | null; domain: string; tab: Tab };
+type Ctx = { c: PanelCompany | null; h: HarmonicCompany | null; a: AffinityCompany | null; domain: string; tab: Tab; affinityDown?: boolean };
 
-function Overview({ c, h, a, domain }: Ctx) {
+function Overview({ c, h, a, domain, affinityDown }: Ctx) {
   const founders = h?.founders ?? [];
   const trackerFounderListed = c?.founder &&
     founders.some((f) => f.name.split(' ')[0].toLowerCase() === c.founder!.split(' ')[0].toLowerCase());
@@ -202,7 +206,7 @@ function Overview({ c, h, a, domain }: Ctx) {
         <p className="pnote">Harmonic has no record for {domain}.</p>
       )}
 
-      <details className="psec" open>
+      <details className="psec" data-mem="outreach" open>
         <summary>Outreach<span className="count">{c ? seqHeadline(c) : 'none'}</span></summary>
         <div className="psec-body">
           {c?.sequence_id ? (
@@ -219,13 +223,13 @@ function Overview({ c, h, a, domain }: Ctx) {
           ) : (
             <>
               <p className="dim">No cadence in the tracker.</p>
-              <StartOutreach domain={domain} extensionId={PANEL_EXTENSION_ID} warn={startWarning(a)} />
+              <StartOutreach domain={domain} extensionId={PANEL_EXTENSION_ID} warn={startWarning(a, affinityDown)} />
             </>
           )}
         </div>
       </details>
 
-      <details className="psec" open>
+      <details className="psec" data-mem="founders" open>
         <summary>Founders<span className="count">{founders.length || (c?.founder ? 1 : 0)}</span></summary>
         <div className="psec-body">
           {founders.map((f) => (
@@ -256,7 +260,7 @@ function Overview({ c, h, a, domain }: Ctx) {
         </div>
       </details>
 
-      <details className="psec" open>
+      <details className="psec" data-mem="history" open>
         <summary>Telescope history
           <span className="count">
             {touchDays == null ? 'no contact' : touchDays < 90
@@ -291,7 +295,7 @@ function Overview({ c, h, a, domain }: Ctx) {
       </details>
 
       {h && (
-        <details className="psec">
+        <details className="psec" data-mem="funding">
           <summary>Funding<span className="count">{money(h.raised) || 'none public'}</span></summary>
           <div className="psec-body">
             <dl className="pkv">
@@ -418,15 +422,19 @@ async function Calls({ a, domain }: Ctx) {
 }
 
 async function Company({ domain, tab, note, confirm }: { domain: string; tab: Tab; note?: string; confirm: boolean }) {
-  const [{ data }, h, a] = await Promise.all([
+  // A down service is not the same as "no record": say so, and hide Add.
+  const settle = <T,>(p: Promise<T>) => p.then((v) => ({ v, down: false }), () => ({ v: null as T | null, down: true }));
+  const [{ data }, hr, ar] = await Promise.all([
     db().from('v_panel_company').select('*').eq('domain', domain).maybeSingle(),
-    harmonicCompany(domain),
-    affinityCompany(domain),
+    settle(harmonicCompany(domain)),
+    settle(affinityCompany(domain)),
   ]);
   const c = data as PanelCompany | null;
+  const h = hr.v, a = ar.v;
+  const down = [ar.down && 'Affinity', hr.down && 'Harmonic'].filter(Boolean) as string[];
   const name = c?.company ?? h?.name ?? a?.name ?? domain;
   const q = (t: Tab) => `/panel?domain=${encodeURIComponent(domain)}${t === 'overview' ? '' : `&tab=${t}`}`;
-  const ctx: Ctx = { c, h, a, domain, tab };
+  const ctx: Ctx = { c, h, a, domain, tab, affinityDown: ar.down };
 
   return (
     <div className="pwrap">
@@ -440,7 +448,7 @@ async function Company({ domain, tab, note, confirm }: { domain: string; tab: Ta
           <div className="dm"><a href={`https://${domain}`} target="_blank" rel="noopener noreferrer">{domain}</a></div>
         </div>
         <div className="pstatus">
-          {a?.inCG ? (
+          {ar.down ? null : a?.inCG ? (
             <span className="pbtn in">In CG Companies</span>
           ) : (
             <form action={addToCG}>
@@ -456,6 +464,12 @@ async function Company({ domain, tab, note, confirm }: { domain: string; tab: Ta
         </div>
       </div>
 
+      {down.length > 0 && (
+        <p className="pflash err">
+          {down.join(' and ')} not answering right now.
+          {ar.down && ' CG status, owner and the 90-day check are unknown, so Add is hidden.'} Reload to retry.
+        </p>
+      )}
       {note && <p className={`pflash${/^Test mode/.test(note) ? ' test' : ''}`}>{note}</p>}
 
       <nav className="ptabs">
@@ -464,19 +478,60 @@ async function Company({ domain, tab, note, confirm }: { domain: string; tab: Ta
         ))}
       </nav>
 
-      {tab === 'overview' && <Overview {...ctx} />}
+      {tab === 'overview' && <><Overview {...ctx} /><SectionMemory /></>}
       {tab === 'outreach' && <Outreach {...ctx} confirm={confirm} />}
       {tab === 'calls' && <Calls {...ctx} />}
     </div>
   );
 }
 
+// ---------------------------------------------------------------- lookup
+
+/** Free-text search across the tracker, Affinity and Harmonic. */
+async function Search({ q, note }: { q: string; note?: string }) {
+  const { hits, down } = q ? await searchCompanies(q) : { hits: [], down: [] as string[] };
+  return (
+    <div className="pwrap">
+      <Bar home={false} q={q} />
+      {note && <p className="pflash test">{note}</p>}
+      {down.length > 0 && <p className="pflash err">{down.join(' and ')} not answering, so results may be incomplete.</p>}
+      {q && hits.length === 0 && <div className="panel"><div className="empty">No company found for “{q}”. Try the website domain.</div></div>}
+      {hits.length > 0 && (
+        <ul className="phits">
+          {hits.map((x) => (
+            <li key={x.domain}>
+              <Link href={`/panel?domain=${encodeURIComponent(x.domain)}`}>
+                <span className="nm">{x.name}</span>
+                <span className="dm mono">{x.domain}</span>
+                {x.detail && <span className="dt">{x.detail}</span>}
+                <span className="src">{x.sources.join(' · ')}</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+/** A domain-shaped query goes straight to the company; anything else is a search. */
+const looksLikeDomain = (q: string) => /^(https?:\/\/)?[\w-]+(\.[\w-]+)+(\/\S*)?$/i.test(q.trim()) && !/\s/.test(q.trim());
+
 export default async function Panel({
   searchParams,
 }: {
-  searchParams: Promise<{ domain?: string; tab?: string; note?: string; confirm?: string }>;
+  searchParams: Promise<{ domain?: string; tab?: string; note?: string; confirm?: string; q?: string; ref?: string }>;
 }) {
   const sp = await searchParams;
+  const q = String(sp.q ?? '').trim();
+  if (q && looksLikeDomain(q)) redirect(`/panel?domain=${encodeURIComponent(normDomain(q))}`);
+  if (q) return <Search q={q} />;
+  if (sp.ref) {
+    let r: { domain?: string; label: string } | null = null;
+    try { r = await resolveRef(sp.ref); } catch { /* Harmonic or Affinity down: fall through to search */ }
+    if (r?.domain) redirect(`/panel?domain=${encodeURIComponent(r.domain)}`);
+    return <Search q="" note={r ? `Could not find a company for ${r.label}. Search by name instead.` : 'Could not look this page up right now (Harmonic or Affinity not answering). Search by name instead.'} />;
+  }
   const domain = normDomain(sp.domain);
   const tab = (TABS as readonly string[]).includes(sp.tab ?? '') ? (sp.tab as Tab) : 'overview';
   return domain

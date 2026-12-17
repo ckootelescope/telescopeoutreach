@@ -1,14 +1,14 @@
 // Side panel shell: keep the iframe pointed at /panel?domain=<the active tab's company>.
 const frame = document.getElementById("app");
 const down = document.getElementById("down");
-let current = null; // the domain (or "" for Home) the iframe is showing
+let current = null; // the /panel path the iframe is showing
 let myWindow = null;
 
-async function show(domain) {
-  if (domain === current) return;
-  current = domain;
+async function show(path) {
+  if (path === current) return;
+  current = path;
   const base = await baseUrl();
-  const url = base + "/panel" + (domain ? "?domain=" + encodeURIComponent(domain) : "");
+  const url = base + path;
   // A HEAD-ish probe first, so a stopped dev server shows a clear message, not Chrome's error page.
   try {
     await fetch(base + "/api/health", { cache: "no-store" });
@@ -25,7 +25,7 @@ async function show(domain) {
 
 async function followActiveTab() {
   const [tab] = await chrome.tabs.query({ active: true, windowId: myWindow ?? chrome.windows.WINDOW_ID_CURRENT });
-  show(tab ? siteKey(tab.url || "") : "");
+  show(tab ? panelPath(tab.url || "") : "/panel");
 }
 
 chrome.windows.getCurrent().then((w) => { myWindow = w.id; followActiveTab(); });
@@ -39,11 +39,12 @@ chrome.tabs.onUpdated.addListener((_id, change, tab) => {
 });
 chrome.windows.onFocusChanged.addListener(() => followActiveTab());
 
-// Right-click "Look up" / Alt+Shift+S: show that domain until the tab changes.
+// Right-click "Look up" / Alt+Shift+S: search that text (a name, person or domain)
+// until the tab changes. Empty selection opens an empty search.
 chrome.storage.session.onChanged.addListener((c) => {
   if (!c.lookup?.newValue) return;
   current = null;
-  show(c.lookup.newValue.q || "");
+  show("/panel?q=" + encodeURIComponent(c.lookup.newValue.q || ""));
 });
 
 // Options page switched local <-> production: reload.

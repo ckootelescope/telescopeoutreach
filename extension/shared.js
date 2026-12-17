@@ -27,3 +27,25 @@ function siteKey(url) {
     return d.includes(".") && !SITE_SKIP.test(d) ? d : "";
   } catch { return ""; }
 }
+
+// Pages that are ABOUT a company or person on another site. The web app resolves
+// them to the company's domain (web/lib/lookup.ts), so these tabs show the
+// company instead of Home. Feeds, searches and messages stay Home.
+const REF_PAGES = [
+  /^https:\/\/(www\.)?linkedin\.com\/(company|in)\/[^/?#]+/i,
+  /^https:\/\/(www\.)?crunchbase\.com\/organization\/[^/?#]+/i,
+  /^https:\/\/console\.harmonic\.ai\/dashboard\/(company|person)\/\d+/i,
+  /^https:\/\/[\w-]+\.affinity\.co\/(companies|persons)\/\d+/i,
+];
+function refKey(url) {
+  for (const re of REF_PAGES) { const m = String(url || "").match(re); if (m) return m[0]; }
+  return "";
+}
+
+// What the panel should show for a tab: a ref page, a company domain, or Home.
+function panelPath(url) {
+  const ref = refKey(url);
+  if (ref) return "/panel?ref=" + encodeURIComponent(ref);
+  const d = siteKey(url);
+  return d ? "/panel?domain=" + encodeURIComponent(d) : "/panel";
+}

@@ -26,14 +26,21 @@ export type AffinityCompany = {
   duplicates: number;          // other Affinity orgs on the same domain
 };
 
+/**
+ * A failed call throws instead of returning null. "Not in Affinity" and
+ * "Affinity is down" must never look the same: the first shows Add, and Add on
+ * an outage would create a duplicate org. Throws are not cached, so the panel
+ * retries on the next render. 404 is a real "no such record".
+ */
 async function aget(path: string) {
   const key = process.env.AFFINITY_API_KEY;
-  if (!key) return null;
+  if (!key) throw new Error('AFFINITY_API_KEY is not set');
   const r = await fetch(API + path, {
     headers: { Authorization: 'Basic ' + Buffer.from(':' + key).toString('base64') },
     cache: 'no-store',
   });
-  if (!r.ok) return null;
+  if (r.status === 404) return null;
+  if (!r.ok) throw new Error(`Affinity ${r.status}`);
   return r.json();
 }
 
@@ -84,4 +91,4 @@ async function fetchCompany(domain: string): Promise<AffinityCompany | null> {
 }
 
 export const affinityCompany = (domain: string) =>
-  unstable_cache(() => fetchCompany(domain).catch(() => null), ['affinity-company', domain], { revalidate: HOUR, tags: ['affinity:' + domain] })();
+  unstable_cache(() => fetchCompany(domain), ['affinity-company', domain], { revalidate: HOUR, tags: ['affinity:' + domain] })();

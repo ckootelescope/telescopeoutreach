@@ -53,7 +53,11 @@ export async function addToCG(formData: FormData) {
   const name = String(formData.get('name') || domain);
   if (!domain) return;
 
-  const a = await affinityCompany(domain);
+  // Affinity unreachable must stop here: treating it as "not in Affinity" would create a duplicate org.
+  let a: Awaited<ReturnType<typeof affinityCompany>>;
+  try { a = await affinityCompany(domain); } catch {
+    redirect(back(domain, tab, 'Affinity is not answering right now, so nothing was added. Try again in a minute.'));
+  }
   if (a?.inCG) redirect(back(domain, tab, 'Already in CG Companies.'));
 
   const ownerOk = a?.tpOwners.some((o) => KEEP_OWNERS.includes(o)) ?? false;
@@ -126,7 +130,10 @@ export async function saveCallLog(input: CallLogInput): Promise<{ ok: boolean; t
   if (!OUTCOMES.includes(input.outcome)) return { ok: false, message: 'Pick an outcome first.' };
   if (/—|–|--/.test(note)) return { ok: false, message: 'The note has a dash (— or --). Replace it with a comma or period first.' };
 
-  const a = await affinityCompany(domain);
+  let a: Awaited<ReturnType<typeof affinityCompany>>;
+  try { a = await affinityCompany(domain); } catch {
+    return { ok: false, message: 'Affinity is not answering right now. Nothing was saved; try again in a minute.' };
+  }
   const payload = {
     affinity_org: a ? { id: a.id, name: a.name } : null,
     note_chars: note.length, note, outcome: input.outcome,
