@@ -22,7 +22,28 @@ export type HarmonicCompany = {
   location?: string; stage?: string; raised?: number; founded?: number; headcount?: number;
   lastRoundAt?: string; lastRoundAmount?: number; investors: string[];
   linkedin?: string; url: string; founders: HarmonicFounder[];
+  headcountSeries: { t: string; v: number }[];        // oldest first
+  growth: { label: string; pct: number; from: number }[]; // vs 30/90/180/365 days ago
+  departments: { name: string; n: number }[];          // largest first
 };
+
+const DEPT = (k: string) => k.replace('headcount_', '').replace('_', ' ').replace(/^\w/, (x) => x.toUpperCase());
+
+function headcountOf(t: any) {
+  const hc = t?.headcount ?? {};
+  const headcountSeries = (hc.metrics ?? [])
+    .filter((m: any) => m.timestamp && Number.isFinite(m.metric_value))
+    .map((m: any) => ({ t: m.timestamp, v: m.metric_value }))
+    .sort((a: any, b: any) => a.t.localeCompare(b.t));
+  const growth = [['30d_ago', '30d'], ['90d_ago', '90d'], ['180d_ago', '6mo'], ['365d_ago', '1yr']]
+    .filter(([k]) => hc[k] && Number.isFinite(hc[k].percent_change) && hc[k].value > 0)
+    .map(([k, label]) => ({ label, pct: hc[k].percent_change, from: hc[k].value }));
+  const departments = Object.keys(t ?? {})
+    .filter((k) => k.startsWith('headcount_') && t[k]?.latest_metric_value > 0)
+    .map((k) => ({ name: DEPT(k), n: t[k].latest_metric_value }))
+    .sort((a, b) => b.n - a.n);
+  return { headcountSeries, growth, departments };
+}
 
 /** Throws on failure (not cached) so the panel can say Harmonic is unreachable; 404 means no match. */
 async function hget(path: string, init?: RequestInit) {
@@ -95,8 +116,9 @@ async function fetchCompany(domain: string): Promise<HarmonicCompany | null> {
     linkedin: c.socials?.LINKEDIN?.url ?? undefined,
     url: `https://console.harmonic.ai/dashboard/company/${c.id}`,
     founders,
+    ...headcountOf(c.traction_metrics),
   };
 }
 
 export const harmonicCompany = (domain: string) =>
-  unstable_cache(() => fetchCompany(domain), ['harmonic-company-v3', domain], { revalidate: DAY, tags: ['harmonic:' + domain] })();
+  unstable_cache(() => fetchCompany(domain), ['harmonic-company-v4', domain], { revalidate: DAY, tags: ['harmonic:' + domain] })();

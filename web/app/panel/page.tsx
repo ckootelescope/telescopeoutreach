@@ -4,7 +4,7 @@ import { redirect } from 'next/navigation';
 import { resolveRef, searchCompanies } from '@/lib/lookup';
 import { db } from '@/lib/supabase';
 import { harmonicCompany, type HarmonicCompany } from '@/lib/harmonic';
-import { affinityCompany, type AffinityCompany } from '@/lib/affinity';
+import { affinityCompany, affinityHistory, type AffinityCompany, type TeamHistory } from '@/lib/affinity';
 import {
   loadDashboard, longDate, callState, breakInOpen, htcOpen, host, todayPT,
   CallPrepSection, BreakInSection, EscalateSection, LinkRow,
@@ -13,6 +13,7 @@ import { addToCG, cancelSequence } from './actions';
 import { StartOutreach } from './start-outreach';
 import { PrepBrief, LogCall } from './calls';
 import { SectionMemory } from './section-memory';
+import { Headcount } from './headcount';
 import { CallCard, type CallItem } from '../dashboard/call-card';
 import { PANEL_EXTENSION_ID } from '@/lib/session';
 
@@ -206,6 +207,21 @@ function Overview({ c, h, a, domain, affinityDown }: Ctx) {
         <p className="pnote">Harmonic has no record for {domain}.</p>
       )}
 
+      {h && (h.headcountSeries.length > 1 || h.departments.length > 0) && (
+        <details className="psec" data-mem="headcount" open>
+          <summary>
+            Headcount
+            <span className="count">
+              {(() => { const y = h.growth.find((g) => g.label === '1yr') ?? h.growth[h.growth.length - 1];
+                return y ? `${y.pct > 0 ? '+' : ''}${Math.round(y.pct)}% ${y.label}` : h.headcount ?? ''; })()}
+            </span>
+          </summary>
+          <div className="psec-body">
+            <Headcount series={h.headcountSeries} growth={h.growth} departments={h.departments} now={h.headcount} />
+          </div>
+        </details>
+      )}
+
       <details className="psec" data-mem="outreach" open>
         <summary>Outreach<span className="count">{c ? seqHeadline(c) : 'none'}</span></summary>
         <div className="psec-body">
@@ -317,15 +333,98 @@ function Overview({ c, h, a, domain, affinityDown }: Ctx) {
   );
 }
 
-function Outreach({ c, domain, confirm }: Ctx & { confirm: boolean }) {
+/** Everything Affinity logged between the company and Telescope. null = Affinity down. */
+async function teamHistory({ a, domain }: Ctx): Promise<TeamHistory | null> {
+  if (!a) return { emails: [], meetings: [] };
+  try { return await affinityHistory(domain, a.orgIds); } catch { return null; }
+}
+
+const firstName = (n: string) => n.split(' ')[0];
+
+async function Outreach(props: Ctx & { confirm: boolean }) {
+  const { a, affinityDown } = props;
+  const hist = affinityDown ? null : await teamHistory(props);
+  const out = hist?.emails.filter((e) => !e.inbound) ?? [];
+  const inb = hist?.emails.filter((e) => e.inbound) ?? [];
+  // Outbound grouped by the Telescope person who sent it.
+  const bySender = new Map<string, { name: string; n: number; first: string; last: string; subject: string }>();
+  for (const e of [...out].reverse()) {
+    const g = bySender.get(e.from.name);
+    if (g) { g.n++; g.last = e.at; g.subject = e.subject; }
+    else bySender.set(e.from.name, { name: e.from.name, n: 1, first: e.at, last: e.at, subject: e.subject });
+  }
+  const senders = [...bySender.values()].sort((x, y) => y.last.localeCompare(x.last));
+
+  return (
+    <>
+      <section className="psec-flat">
+        <h3>Your cadence</h3>
+        <YourCadence {...props} />
+      </section>
+
+      <section className="psec-flat">
+        <h3>Telescope outreach<span className="count">{hist ? `${out.length} sent · ${inb.length} replies` : ''}</span></h3>
+        {!hist ? (
+          <p className="pflash err">Affinity is not answering, so team email history is unavailable. Reload to retry.</p>
+        ) : !a ? (
+          <p className="dim">Not in Affinity, so there is no team email history.</p>
+        ) : senders.length === 0 && inb.length === 0 ? (
+          <p className="dim">Nobody at Telescope has emailed them, as far as Affinity knows (last {3} years).</p>
+        ) : (
+          <div className="panel rows">
+            {senders.map((g) => (
+              <div key={g.name} className="row prow">
+                <div className="slot"><b>{g.n}</b><u>sent</u></div>
+                <div className="body">
+                  <div className="head"><b>{g.name}</b><em>{g.n > 1 ? `${md(g.first)} to ${md(g.last)}` : md(g.last)}</em></div>
+                  <div className="why">Last: {g.subject}</div>
+                </div>
+              </div>
+            ))}
+            {inb.length > 0 && (
+              <div className="row prow st-sent">
+                <div className="slot"><b>{inb.length}</b><u>in</u></div>
+                <div className="body">
+                  <div className="head"><b>Replies and inbound</b><em>last {md(inb[0].at)}</em></div>
+                  <div className="why">
+                    From {[...new Set(inb.map((e) => e.from.name))].slice(0, 3).join(', ')}
+                    {' '}to {[...new Set(inb.flatMap((e) => e.to.filter((p) => p.internal).map((p) => firstName(p.name))))].slice(0, 4).join(', ') || 'Telescope'}
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+      </section>
+
+      {hist && hist.emails.length > 0 && (
+        <section className="psec-flat">
+          <h3>Recent emails</h3>
+          <ul className="pmail">
+            {hist.emails.slice(0, 12).map((e) => (
+              <li key={e.id} className={e.inbound ? 'in' : 'out'}>
+                <span className="mono d">{md(e.at)}</span>
+                <span className="dir" aria-label={e.inbound ? 'from the company' : 'from Telescope'}>{e.inbound ? '←' : '→'}</span>
+                <span className="who">{firstName(e.from.name)}{e.inbound ? '' : ` to ${firstName(e.to.find((p) => !p.internal)?.name ?? 'them')}`}</span>
+                <span className="sub">{e.subject}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </>
+  );
+}
+
+function YourCadence({ c, domain, confirm }: Ctx & { confirm: boolean }) {
   if (!c?.sequence_id) {
-    return <div className="panel"><div className="empty">No outreach on record for this company.</div></div>;
+    return <p className="dim">No cadence of yours in the tracker.</p>;
   }
   const open = hasOpenSteps(c);
   const draft = c.steps.find((s) => s.status === 'drafted' && s.thread_id);
   return (
-    <section>
-      <h2>{seqHeadline(c)}<span className="count">{c.replied ? 'replied' : 'no reply'}</span></h2>
+    <div>
+      <p className="phead">{seqHeadline(c)}<span className="count">{c.replied ? 'replied' : 'no reply'}</span></p>
       <div className="panel rows">
         {c.steps.map((s) => (
           <div key={s.step_no} className={`row prow st-${s.status}`}>
@@ -365,7 +464,7 @@ function Outreach({ c, domain, confirm }: Ctx & { confirm: boolean }) {
           </form>
         )}
       </div>
-    </section>
+    </div>
   );
 }
 
@@ -376,13 +475,18 @@ const OUTCOME: Record<string, string> = { next_meeting: 'next meeting', keep_tra
  * card the dashboard shows). Prep brief and Log a call are host jobs; only the
  * reviewed call note is ever written, through saveCallLog.
  */
-async function Calls({ a, domain }: Ctx) {
-  const [{ data: feed }, { data: logs }] = await Promise.all([
+async function Calls(props: Ctx) {
+  const { a, domain, affinityDown } = props;
+  const [{ data: feed }, { data: logs }, hist] = await Promise.all([
     db().from('os_daily_feed').select('for_date, items').eq('kind', 'call_prep')
       .order('for_date', { ascending: false }).limit(1).maybeSingle(),
     db().from('panel_call_log').select('id, meeting_title, meeting_at, outcome, created_at')
       .eq('domain', domain).order('created_at', { ascending: false }).limit(5),
+    affinityDown ? Promise.resolve(null) : teamHistory(props),
   ]);
+  const nowIso = new Date().toISOString();
+  const upcoming = (hist?.meetings ?? []).filter((m) => m.at >= nowIso).reverse();
+  const past = (hist?.meetings ?? []).filter((m) => m.at < nowIso);
   const today = feed && String(feed.for_date).slice(0, 10) === todayPT()
     ? ((feed.items ?? []) as CallItem[]).find((x) => host(x.links?.website) === domain) : undefined;
 
@@ -401,6 +505,33 @@ async function Calls({ a, domain }: Ctx) {
           </>
         )}
         <PrepBrief domain={domain} extensionId={PANEL_EXTENSION_ID} hasToday={!!today} />
+      </section>
+
+      <section className="psec-flat">
+        <h3>Telescope meetings<span className="count">{hist ? `${past.length} past${upcoming.length ? ` · ${upcoming.length} booked` : ''}` : ''}</span></h3>
+        {!hist ? (
+          <p className="pflash err">Affinity is not answering, so the team's meeting history is unavailable. Reload to retry.</p>
+        ) : !a ? (
+          <p className="dim">Not in Affinity, so there is no meeting history.</p>
+        ) : hist.meetings.length === 0 ? (
+          <p className="dim">No meetings with them on Affinity (last 3 years).</p>
+        ) : (
+          <div className="panel rows">
+            {[...upcoming, ...past.slice(0, 10)].map((m) => (
+              <div key={m.id} className={`row prow${m.at >= nowIso ? ' st-planned' : ' st-sent'}`}>
+                <div className="slot"><b>{md(m.at)}</b><u>{m.at >= nowIso ? 'booked' : new Date(m.at).getFullYear()}</u></div>
+                <div className="body">
+                  <div className="head"><b>{m.title}</b>{m.notes > 0 && <em>{m.notes} note{m.notes > 1 ? 's' : ''}</em>}</div>
+                  <div className="why">
+                    {m.telescope.map((p) => firstName(p.name)).join(', ') || 'Telescope'}
+                    {m.company.length > 0 && <> with {m.company.map((p) => p.name).join(', ')}</>}
+                  </div>
+                </div>
+              </div>
+            ))}
+            {past.length > 10 && <p className="note">{past.length - 10} older meetings on Affinity.</p>}
+          </div>
+        )}
       </section>
 
       <section className="psec-flat">
@@ -445,7 +576,11 @@ async function Company({ domain, tab, note, confirm }: { domain: string; tab: Ta
         </div>
         <div>
           <div className="nm">{name}</div>
-          <div className="dm"><a href={`https://${domain}`} target="_blank" rel="noopener noreferrer">{domain}</a></div>
+          <div className="dm">
+            <a href={`https://${domain}`} target="_blank" rel="noopener noreferrer">{domain}</a>
+            {a?.url && <a className="plink-aff" href={a.url} target="_blank" rel="noopener noreferrer" title="Open in Affinity">Affinity ↗</a>}
+            {h?.url && <a className="plink-aff" href={h.url} target="_blank" rel="noopener noreferrer" title="Open in Harmonic">Harmonic ↗</a>}
+          </div>
         </div>
         <div className="pstatus">
           {ar.down ? null : a?.inCG ? (
