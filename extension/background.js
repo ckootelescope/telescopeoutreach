@@ -39,7 +39,7 @@ chrome.commands?.onCommand.addListener((cmd, tab) => {
 // panel.js forwards to the /panel iframe. Local (not session) storage, so a
 // finished run's result is still there after Chrome restarts. Kept 7 days.
 const HOST = "com.telescope.os_panel";
-const KINDS = ["start_outreach", "call_prep", "log_call"];
+const KINDS = ["start_outreach", "call_prep"];
 const keyOf = (kind, domain) => `${kind || "start_outreach"}:${domain}`;
 let port = null;
 
@@ -97,8 +97,9 @@ chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
   if ((msg?.type === "start_outreach" || msg?.type === "run_job") && msg.domain && KINDS.includes(kind)) {
     const p = hostPort();
     if (!p) { setJob(kind, msg.domain, { state: "failed", error: "Helper not installed. Run extension/host/install.ps1." }); reply({ ok: false }); return; }
-    setJob(kind, msg.domain, { state: "queued", step: "Queued", error: null, summary: null });
-    p.postMessage({ type: "run", job: { kind, domain: msg.domain } });
+    const guidance = typeof msg.guidance === "string" && msg.guidance.trim() ? msg.guidance.trim().slice(0, 600) : null;
+    setJob(kind, msg.domain, { state: "queued", step: "Queued", error: null, summary: null, guidance });
+    p.postMessage({ type: "run", job: { kind, domain: msg.domain, ...(guidance ? { guidance } : {}) } });
     reply({ ok: true });
   } else if (msg?.type === "host_ping") {
     const p = hostPort();

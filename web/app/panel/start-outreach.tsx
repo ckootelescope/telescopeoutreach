@@ -10,13 +10,15 @@ import { useHostJob, JobProgress, JobCost } from './host-job';
  * same way. Outside the extension (a normal tab) the button explains that.
  */
 type Summary = {
-  status?: 'drafted' | 'stopped'; reason?: string; company?: string; founder?: string;
+  status?: 'drafted' | 'stopped'; reason?: string; options?: string[]; company?: string; founder?: string;
   email?: string; subject?: string; block2?: string; how_i_got_there?: string[]; flags?: string[];
 };
 export function StartOutreach({ domain, extensionId, warn }: { domain: string; extensionId: string; warn?: string }) {
   const { inPanel, job, busy, run, stop } = useHostJob<Summary>('start_outreach', domain, extensionId);
   const [confirm, setConfirm] = useState(false);
+  const [answer, setAnswer] = useState('');
   const s = job?.summary;
+  const reply = (text: string) => { setAnswer(''); run(text); };
 
   if (inPanel === false) {
     return <p className="pnote">Start outreach runs from the Chrome side panel, where it can reach Claude on your machine.</p>;
@@ -44,8 +46,25 @@ export function StartOutreach({ domain, extensionId, warn }: { domain: string; e
 
       {job?.state === 'failed' && <p className="pflash err">{job.error || 'The run failed.'}</p>}
 
+      {busy && job?.guidance && <p className="pnote">Running with your answer: {job.guidance}</p>}
+
       {job?.state === 'done' && s?.status === 'stopped' && (
-        <p className="pflash test">Stopped before drafting: {s.reason}</p>
+        <div className="presult">
+          <p className="pflash test">Stopped before drafting: {s.reason}</p>
+          {job.guidance && <p className="pnote">Your last answer: {job.guidance}</p>}
+          {s.options && s.options.length > 0 && (
+            <div className="poptions">
+              {s.options.map((o) => (
+                <button key={o} type="button" className="pbtn ghost" onClick={() => reply(`Go with: ${o}`)}>{o}</button>
+              ))}
+            </div>
+          )}
+          <form className="panswer" onSubmit={(e) => { e.preventDefault(); if (answer.trim()) reply(answer.trim()); }}>
+            <textarea value={answer} onChange={(e) => setAnswer(e.target.value)} rows={2} maxLength={600}
+              placeholder={s.options?.length ? 'Or tell Claude what to do' : 'Tell Claude how to handle this, e.g. "Chris said go ahead"'} />
+            <button type="submit" className="pbtn" disabled={!answer.trim()}>Run again with this</button>
+          </form>
+        </div>
       )}
 
       {job?.state === 'done' && s?.status === 'drafted' && (

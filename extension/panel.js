@@ -71,7 +71,8 @@ window.addEventListener("message", async (e) => {
   const m = e.data || {};
   if (m.source !== "telescope-os" || !m.domain) return;
   const kind = m.kind || "start_outreach";
-  if (m.type === "start_outreach" || m.type === "run_job") chrome.runtime.sendMessage({ type: "run_job", kind, domain: m.domain });
+  const guidance = typeof m.guidance === "string" ? m.guidance.slice(0, 600) : undefined;
+  if (m.type === "start_outreach" || m.type === "run_job") chrome.runtime.sendMessage({ type: "run_job", kind, domain: m.domain, guidance });
   else if (m.type === "cancel_run") chrome.runtime.sendMessage({ type: "cancel_run", kind, domain: m.domain });
   else if (m.type === "job_status") sendJob(kind, m.domain);
 });

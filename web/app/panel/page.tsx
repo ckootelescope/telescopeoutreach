@@ -11,7 +11,7 @@ import {
 } from '../dashboard/sections';
 import { addToCG, cancelSequence } from './actions';
 import { StartOutreach } from './start-outreach';
-import { PrepBrief, LogCall } from './calls';
+import { PrepBrief } from './calls';
 import { SectionMemory } from './section-memory';
 import { Headcount } from './headcount';
 import { CallCard, type CallItem } from '../dashboard/call-card';
@@ -468,20 +468,16 @@ function YourCadence({ c, domain, confirm }: Ctx & { confirm: boolean }) {
   );
 }
 
-const OUTCOME: Record<string, string> = { next_meeting: 'next meeting', keep_tracking: 'keep tracking', pass: 'pass' };
-
 /**
  * Calls tab. Today's brief comes free from the daily Call Prep task (the same
- * card the dashboard shows). Prep brief and Log a call are host jobs; only the
- * reviewed call note is ever written, through saveCallLog.
+ * card the dashboard shows); Prep brief is a read-only host job. Team meetings
+ * come from Affinity. Call notes reach Affinity through Granola on their own.
  */
 async function Calls(props: Ctx) {
   const { a, domain, affinityDown } = props;
-  const [{ data: feed }, { data: logs }, hist] = await Promise.all([
+  const [{ data: feed }, hist] = await Promise.all([
     db().from('os_daily_feed').select('for_date, items').eq('kind', 'call_prep')
       .order('for_date', { ascending: false }).limit(1).maybeSingle(),
-    db().from('panel_call_log').select('id, meeting_title, meeting_at, outcome, created_at')
-      .eq('domain', domain).order('created_at', { ascending: false }).limit(5),
     affinityDown ? Promise.resolve(null) : teamHistory(props),
   ]);
   const nowIso = new Date().toISOString();
@@ -534,20 +530,6 @@ async function Calls(props: Ctx) {
         )}
       </section>
 
-      <section className="psec-flat">
-        <h3>Log a call</h3>
-        <LogCall domain={domain} extensionId={PANEL_EXTENSION_ID} />
-        {logs && logs.length > 0 && (
-          <ul className="plogs">
-            {logs.map((l) => (
-              <li key={l.id}>
-                <span className="mono">{mdy(l.meeting_at ?? l.created_at)}</span> {l.meeting_title || 'Call'}
-                <span className={`pill${l.outcome === 'pass' ? '' : ' ok'}`}>{OUTCOME[l.outcome] ?? l.outcome}</span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
     </>
   );
 }

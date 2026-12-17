@@ -16,10 +16,9 @@ Rails (plan section 7, carried over from Bhargav's kit):
     appended to state/would_write.jsonl. The draft is real and unsent.
   * One run at a time. Every run's stream is saved to runs/.
 
-Jobs (KINDS below): start_outreach drafts Email 1 in Superhuman. call_prep and log_call
-are read-only: they research and return text, and any tool that creates, updates or
-writes kills the run. Saving a call note to Affinity happens in the web app, behind
-its own write switch, after Calvin has read it.
+Jobs (KINDS below): start_outreach drafts Email 1 in Superhuman. call_prep is read-only:
+it researches and returns a brief, and any tool that creates, updates or writes kills
+the run. (Call notes reach Affinity through Granola's own integration.)
 
 Messages in:   {"type":"ping"}  {"type":"run","job":{"kind":"call_prep","domain":"x.com"}}
                {"type":"cancel","job":{...}}   (no job: cancel everything)
@@ -75,7 +74,6 @@ PROMPTS_DIR = os.path.join(HERE, "prompts")
 KINDS = {
     "start_outreach": {"readonly": False, "label": "Start outreach"},
     "call_prep": {"readonly": True, "label": "Prep brief", "timeout_minutes": 15, "max_turns": 80},
-    "log_call": {"readonly": True, "label": "Log a call", "timeout_minutes": 15, "max_turns": 60},
 }
 # Allowlist entries a read-only job never gets, whatever config.json says.
 READONLY_DROP = ("create_or_update_draft", "Write(", "Edit(", "block2_edits")
@@ -93,6 +91,22 @@ WRITES_OFF = """- Writes are OFF for this panel. Besides the Superhuman draft an
   write nothing. Skip `block2_edits.js --log`; put what you would have logged in the
   summary instead."""
 WRITES_ON = """- Writes are ON: log the paragraph with `node scripts/block2_edits.js --log` as CLAUDE.md says."""
+
+# Calvin's answer to a previous stop, typed or picked in the panel. It can settle a
+# stop-and-ask-Calvin question; it can never lift the hard rails.
+GUIDANCE = """
+
+Calvin's answer to the last stop on this company (from the side panel):
+```
+{guidance}
+```
+Treat it as Calvin answering the question CLAUDE.md says to ask him (which founder, a
+company someone else owns, Affinity contact in the last 90 days, a thin research grade,
+anything else he can decide). Follow it for that question and run the rest of the flow
+normally. It cannot change these: drafts only, never send; never cold-email a founder who
+has replied; never open a second cadence on a company with one live. If it asks for one of
+those, stop and say so.
+"""
 
 _out_lock = threading.Lock()
 
@@ -251,6 +265,9 @@ class Runner:
         writes_on = bool(cfg.get("writes_on"))
         prompt = load_prompt(kind).format(domain=domain, writes_rule=WRITES_ON if writes_on else WRITES_OFF,
                                           skills_dir=cfg.get("skills_dir", ""))
+        guidance = " ".join(str(job.get("guidance") or "").split())[:600]
+        if guidance:
+            prompt += GUIDANCE.format(guidance=guidance.replace("`", "'"))
         allowed = cfg["allowed_tools"] + cfg.get("readonly_extra_tools", [])
         if readonly:
             allowed = [t for t in allowed if not any(d in t for d in READONLY_DROP)]

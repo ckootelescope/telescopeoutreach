@@ -28,7 +28,10 @@ the tool's schema with ToolSearch ("select:<tool name>") and call it again corre
 tool as unavailable only if it is refused or fails a second time, and name the tool.
 
 End your reply with exactly one fenced ```json block:
-{{"status": "drafted" | "stopped", "reason": "<why, if stopped>", "company": "", "founder": "",
+{{"status": "drafted" | "stopped", "reason": "<why, if stopped>",
+  "options": ["<if stopped on a question Calvin can answer, the 2-4 concrete answers, e.g.
+              'Aidan Ng (aidan@verdantapp.com)' for each founder; empty if no choice fixes it>"],
+  "company": "", "founder": "",
   "email": "", "linkedin": "", "subject": "", "draft_id": "", "thread_id": "",
   "block2": "<the middle paragraph>", "how_i_got_there": ["<one line each>"],
   "flags": ["<anything Calvin should check before sending>"]}}

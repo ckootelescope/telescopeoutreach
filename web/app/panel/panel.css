@@ -193,3 +193,10 @@ details.psec > summary .count{margin-left:auto;color:var(--ink);letter-spacing:.
 .pmail li.in .dir{color:var(--accent)}
 .pmail .who{font-weight:600;white-space:nowrap}
 .pmail .sub{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink-2)}
+
+/* ---- Answering a stopped run ---- */
+.poptions{display:flex;flex-wrap:wrap;gap:6px}
+.panswer{display:flex;flex-direction:column;gap:6px;width:100%}
+.panswer textarea{width:100%;box-sizing:border-box;font:13px/1.4 inherit;padding:8px 10px;border:1px solid var(--line);
+  border-radius:var(--r);background:var(--sunk);color:inherit;resize:vertical}
+.panswer .pbtn{align-self:flex-start}

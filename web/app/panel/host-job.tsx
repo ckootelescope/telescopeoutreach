@@ -6,14 +6,15 @@ import { useEffect, useState } from 'react';
  * Talk to the native host through the extension shell. The web tier never runs
  * Claude: it posts to panel.js (the iframe's parent), which hands the job to
  * background.js and the host on Calvin's machine. Job state comes back keyed by
- * kind and domain, so a company can have a prep brief, a call log and an
- * outreach run without them overwriting each other.
+ * kind and domain, so a company's prep brief and outreach run never overwrite
+ * each other. A run can carry Calvin's answer to a previous stop (guidance).
  */
-export type HostKind = 'start_outreach' | 'call_prep' | 'log_call';
+export type HostKind = 'start_outreach' | 'call_prep';
 
 export type HostJob<S = any> = {
   state?: 'queued' | 'running' | 'done' | 'failed'; step?: string | null; error?: string | null;
   summary?: S | null; usage?: { cost_usd?: number; minutes?: number } | null; writes_on?: boolean;
+  guidance?: string | null;
 };
 
 export function useHostJob<S = any>(kind: HostKind, domain: string, extensionId: string) {
@@ -36,13 +37,13 @@ export function useHostJob<S = any>(kind: HostKind, domain: string, extensionId:
     return () => window.removeEventListener('message', onMsg);
   }, [kind, domain, origin]);
 
-  const post = (type: 'run_job' | 'cancel_run') =>
-    window.parent.postMessage({ source: 'telescope-os', type, kind, domain }, origin);
+  const post = (type: 'run_job' | 'cancel_run', guidance?: string) =>
+    window.parent.postMessage({ source: 'telescope-os', type, kind, domain, guidance }, origin);
 
   return {
     inPanel, job,
     busy: job?.state === 'queued' || job?.state === 'running',
-    run: () => { setJob({ state: 'queued', step: 'Queued' }); post('run_job'); },
+    run: (guidance?: string) => { setJob({ state: 'queued', step: 'Queued', guidance: guidance ?? null }); post('run_job', guidance); },
     stop: () => post('cancel_run'),
   };
 }
