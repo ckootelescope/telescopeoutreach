@@ -35,8 +35,9 @@ chrome.commands?.onCommand.addListener((cmd, tab) => {
 // ---- Native host: Claude-powered jobs (Start outreach, Prep brief, Log a call) -
 // The port lives here, not in the panel page, so a run survives closing the
 // panel. An open native port also keeps this service worker alive.
-// Job state goes in chrome.storage.session.jobs keyed "<kind>:<domain>", which
-// panel.js forwards to the /panel iframe.
+// Job state goes in chrome.storage.local.jobs keyed "<kind>:<domain>", which
+// panel.js forwards to the /panel iframe. Local (not session) storage, so a
+// finished run's result is still there after Chrome restarts. Kept 7 days.
 const HOST = "com.telescope.os_panel";
 const KINDS = ["start_outreach", "call_prep", "log_call"];
 const keyOf = (kind, domain) => `${kind || "start_outreach"}:${domain}`;
@@ -45,10 +46,23 @@ let port = null;
 async function setJob(kind, domain, patch) {
   if (!domain) return;
   const key = keyOf(kind, domain);
-  const { jobs = {} } = await chrome.storage.session.get("jobs");
+  const { jobs = {} } = await chrome.storage.local.get("jobs");
   jobs[key] = { ...(jobs[key] || {}), ...patch, at: Date.now() };
-  await chrome.storage.session.set({ jobs });
+  for (const [k, j] of Object.entries(jobs)) if (Date.now() - (j.at || 0) > 7 * 864e5) delete jobs[k];
+  await chrome.storage.local.set({ jobs });
 }
+
+/** Runs that were in flight when the helper or Chrome went away cannot finish. */
+async function failStale(error) {
+  const { jobs = {} } = await chrome.storage.local.get("jobs");
+  let changed = false;
+  for (const [k, j] of Object.entries(jobs)) {
+    if (j.state === "running" || j.state === "queued") { jobs[k] = { ...j, state: "failed", error }; changed = true; }
+  }
+  if (changed) await chrome.storage.local.set({ jobs });
+}
+// Chrome restarted: nothing can still be running (the helper exits with Chrome).
+chrome.runtime.onStartup?.addListener(() => failStale("Chrome was closed while this was running. Run it again."));
 
 function hostPort() {
   if (port) return port;
@@ -72,9 +86,7 @@ function hostPort() {
     port = null;
     chrome.storage.session.set({ host: { ok: false, error: err, at: Date.now() } });
     // anything still running is lost with the host
-    const { jobs = {} } = await chrome.storage.session.get("jobs");
-    for (const [d, j] of Object.entries(jobs)) if (j.state === "running" || j.state === "queued") jobs[d] = { ...j, state: "failed", error: "Helper stopped: " + err };
-    chrome.storage.session.set({ jobs });
+    failStale("Helper stopped: " + err);
   });
   return port;
 }

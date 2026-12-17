@@ -23,6 +23,10 @@ mid-run, so:
   labels or Google Sheets. The cadence opens only after Calvin sends the email himself.
 {writes_rule}
 
+If a tool call fails with "Invalid arguments", that is your mistake, not a failed check: load
+the tool's schema with ToolSearch ("select:<tool name>") and call it again correctly. Report a
+tool as unavailable only if it is refused or fails a second time, and name the tool.
+
 End your reply with exactly one fenced ```json block:
 {{"status": "drafted" | "stopped", "reason": "<why, if stopped>", "company": "", "founder": "",
   "email": "", "linkedin": "", "subject": "", "draft_id": "", "thread_id": "",

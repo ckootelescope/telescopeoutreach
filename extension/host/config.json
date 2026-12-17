@@ -16,7 +16,7 @@
     "WebSearch",
     "ToolSearch",
     "Agent",
-    "Write(research/**)",
+    "Edit(research/**)",
     "Bash(node scripts/tracker_lookup.js:*)",
     "Bash(node scripts/block2_check.js:*)",
     "Bash(node scripts/block2_edits.js --log:*)",
@@ -55,11 +55,17 @@
     "mcp__claude_ai_Superhuman_Mail__create_or_update_draft",
     "mcp__claude_ai_Superhuman_Mail__get_draft",
     "mcp__claude_ai_Superhuman_Mail__list_threads",
-    "mcp__claude_ai_Superhuman_Mail__get_thread"
+    "mcp__claude_ai_Superhuman_Mail__get_thread",
+    "mcp__claude_ai_Affinity__get_meetings_for_entity",
+    "mcp__claude_ai_Affinity__get_emails",
+    "mcp__claude_ai_Affinity__get_calls",
+    "mcp__claude_ai_Affinity__get_company_list_entries",
+    "mcp__claude_ai_Affinity__get_entity_fields",
+    "mcp__claude_ai_Affinity__query_notes",
+    "mcp__claude_ai_Affinity__search_notes"
   ],
   "disallowed_tools": [
     "Skill",
-    "Edit",
     "NotebookEdit",
     "Bash(git:*)",
     "Bash(npm:*)",

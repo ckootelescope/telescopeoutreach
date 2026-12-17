@@ -78,7 +78,7 @@ KINDS = {
     "log_call": {"readonly": True, "label": "Log a call", "timeout_minutes": 15, "max_turns": 60},
 }
 # Allowlist entries a read-only job never gets, whatever config.json says.
-READONLY_DROP = ("create_or_update_draft", "Write(", "block2_edits")
+READONLY_DROP = ("create_or_update_draft", "Write(", "Edit(", "block2_edits")
 
 
 def load_prompt(kind="start_outreach"):

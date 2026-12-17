@@ -39,6 +39,10 @@ Rules for the note:
 - Quotation marks only around exact words from the transcript, attributed.
 - No em dashes or double hyphens. Never invent a fact.
 
+If a tool call fails with "Invalid arguments", that is your mistake, not a failed check: load
+the tool's schema with ToolSearch ("select:<tool name>") and call it again correctly. Report a
+tool as unavailable only if it is refused or fails a second time, and name the tool.
+
 End your reply with exactly one fenced ```json block:
 {{"status": "drafted" | "not_found", "reason": "<if not_found>",
   "meeting_title": "", "meeting_at": "<ISO>", "granola_url": "", "attendees": ["<Name, Title>"],

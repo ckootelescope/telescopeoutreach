@@ -16,6 +16,10 @@ job from the Telescope OS side panel: research and write the brief, write nothin
 Rules: plain words, no em dashes or double hyphens, never invent a fact. If something is
 unknown, leave it out. Do not create, update or send anything in any tool.
 
+If a tool call fails with "Invalid arguments", that is your mistake, not a failed check: load
+the tool's schema with ToolSearch ("select:<tool name>") and call it again correctly. Report a
+tool as unavailable only if it is refused or fails a second time, and name the tool.
+
 End your reply with exactly one fenced ```json block:
 {{"status": "ready", "brief": {{
   "key": "<calendar event id, or {domain}>", "time": "<e.g. Thu 12/18, 9:30am, or No call booked>",

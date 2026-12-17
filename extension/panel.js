@@ -62,7 +62,7 @@ async function toFrame(msg) {
 }
 
 async function sendJob(kind, domain) {
-  const { jobs = {} } = await chrome.storage.session.get("jobs");
+  const { jobs = {} } = await chrome.storage.local.get("jobs");
   toFrame({ type: "job", kind, domain, job: jobs[`${kind}:${domain}`] || null });
 }
 
@@ -76,7 +76,7 @@ window.addEventListener("message", async (e) => {
   else if (m.type === "job_status") sendJob(kind, m.domain);
 });
 
-chrome.storage.session.onChanged.addListener((c) => {
+chrome.storage.local.onChanged.addListener((c) => {
   if (!c.jobs?.newValue) return;
   for (const [key, job] of Object.entries(c.jobs.newValue)) {
     if (JSON.stringify(job) === JSON.stringify(c.jobs.oldValue?.[key])) continue;
