@@ -4,7 +4,10 @@ import { COOKIE, PANEL_COOKIE, PANEL_EXTENSION_ID, valid } from '@/lib/session';
 // Gate every page on a signed session cookie. /login and /api/health stay open:
 // health has to be reachable before you can sign in, or diagnosing a bad
 // configuration would require the very session the configuration prevents.
-const OPEN = ['/login', '/api/health'];
+// /api/research/* is Grokbot's door: it has no session, only an ingest key that the
+// database checks itself (lib/research-door.ts). /research-submit is the same door as a
+// plain form, for when the bot can only drive a browser. Neither reads anything else.
+const OPEN = ['/login', '/api/health', '/api/research/', '/research-submit'];
 
 // /panel is iframed by the Chrome extension. It, and /login (which the panel
 // shows when signed out), may be framed by that extension and nothing else.
