@@ -261,8 +261,6 @@ function Overview({ c, h, a, domain, affinityDown }: Ctx) {
       <Suspense fallback={null}><NewsHighlights {...{ c, h, a, domain, tab: 'overview' }} /></Suspense>
       <div className="pchips">
         {h?.location && <span className="pill">{h.location}</span>}
-        {a?.tpStatus && <span className="pill r1">{a.tpStatus}</span>}
-        {a?.tpOwners.map((o) => <span key={o} className="pill">{o}</span>)}
         {a && a.duplicates > 0 && <span className="pill stop">{a.duplicates + 1} Affinity records</span>}
       </div>
 
@@ -435,6 +433,45 @@ async function Funding(props: Ctx) {
           <p className="dim">{money(h.raised)} raised in total across rounds.</p>}
       </div>
     </details>
+  );
+}
+
+/**
+ * Header line, on every tab: TPStatus and TPOwner whoever set them, then the last
+ * teammate who emailed or met the company. Highlighted when that is not Calvin, so a
+ * colleague's prior outreach is visible before he starts his own.
+ */
+function AffinityLine({ a, domain }: { a: AffinityCompany | null; domain: string }) {
+  if (!a) return <div className="paff dim">Not in Affinity</div>;
+  const others = a.tpOwners.filter((o) => !/^calvin\b/i.test(o));
+  return (
+    <div className="paff">
+      <span><span className="k">TPStatus</span> {a.tpStatus || '–'}</span>
+      <span className={others.length ? 'warn-txt' : undefined}><span className="k">TPOwner</span> {a.tpOwners.join(', ') || '–'}</span>
+      <Suspense fallback={null}><LastTeamTouch a={a} domain={domain} /></Suspense>
+    </div>
+  );
+}
+
+async function LastTeamTouch({ a, domain }: { a: AffinityCompany; domain: string }) {
+  const hist = await teamHistory({ a, domain } as Ctx);
+  if (!hist) return null;
+  const email = hist.emails[0];
+  const meeting = hist.meetings.find((m) => m.at <= new Date().toISOString() && m.telescope.length);
+  type Touch = { at: string; who: string; how: string };
+  const touches: Touch[] = [];
+  if (email) {
+    const ours = email.from.internal ? [email.from] : email.to.filter((p) => p.internal);
+    if (ours.length) touches.push({ at: email.at, who: ours.map((p) => p.name).join(', '), how: email.from.internal ? 'emailed' : 'got an email' });
+  }
+  if (meeting) touches.push({ at: meeting.at, who: meeting.telescope.map((p) => p.name).join(', '), how: 'met them' });
+  const last = touches.sort((x, y) => y.at.localeCompare(x.at))[0];
+  if (!last) return <span className="dim">No team emails or meetings logged</span>;
+  const colleague = !/^calvin\b/i.test(last.who) || last.who.includes(',');
+  return (
+    <span className={colleague ? 'warn-txt' : undefined}>
+      <span className="k">Last contact</span> {last.who} {last.how} {mdy(last.at)}
+    </span>
   );
 }
 
@@ -720,7 +757,13 @@ async function Company({ domain, tab, note, confirm }: { domain: string; tab: Ta
             <a href={`https://${domain}`} target="_blank" rel="noopener noreferrer">{domain}</a>
             {a?.url && <a className="plink-aff" href={a.url} target="_blank" rel="noopener noreferrer" title="Open in Affinity">Affinity ↗</a>}
             {h?.url && <a className="plink-aff" href={h.url} target="_blank" rel="noopener noreferrer" title="Open in Harmonic">Harmonic ↗</a>}
+            {h?.linkedin ? (
+              <a className="plink-aff" href={h.linkedin} target="_blank" rel="noopener noreferrer" title="Open the company's LinkedIn page">LinkedIn ↗</a>
+            ) : (
+              <a className="plink-aff" href={`https://www.linkedin.com/search/results/companies/?keywords=${encodeURIComponent(name)}`} target="_blank" rel="noopener noreferrer" title="Harmonic has no LinkedIn page for this company. Search LinkedIn by name">LinkedIn search ↗</a>
+            )}
           </div>
+          {!ar.down && <AffinityLine a={a} domain={domain} />}
         </div>
         <div className="pstatus">
           {ar.down ? null : a?.inCG ? (
