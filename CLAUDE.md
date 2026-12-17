@@ -484,6 +484,13 @@ email any more. Do not rebuild it here unless Calvin asks.
 | Daily Call Prep | claude.ai scheduled task | 6:41am PT weekdays | Today's external calls with context and focus items. Writes `os_daily_feed` kind `call_prep` |
 | Daily Break-In List | claude.ai scheduled task | 6:52am PT weekdays | 5 priority + 5 non-priority CK Break-In companies to touch. Writes `os_daily_feed` kind `break_in` |
 | HTC Escalation | claude.ai scheduled task | 8:52am PT Tue/Thu | Top 5 tapped-out companies with route and paste-ready ask. Writes `os_daily_feed` kind `htc` |
+| Side panel | Chrome extension (`extension/`) iframing `/panel`; native helper `extension/host/os_host.py` on Calvin's PC | On demand | Company view (Harmonic, Affinity, tracker, team history). Start outreach and Prep brief run headless `claude -p` locally, drafts only. Add to CG and Cancel are server actions gated by `panel_write_switch` |
+
+**Side panel rules.** The helper's instructions are `extension/host/prompts/<kind>.md`, read fresh
+each run. A stopped run can be answered in the panel ("guidance"); an answer settles an ask-Calvin
+question but never lifts drafts-only, never-re-email-a-responder or one-live-cadence. Write
+switches live in `panel_write_switch` (would-writes in `panel_would_write`); turn one on only when
+Calvin says so. Cancel queues `cancel_sequence` in `action_queue` for the robot.
 
 **There are no Windows scheduled tasks.** `TelescopeFollowupScheduler` and
 `TelescopeMarketOutreachDaily` were retired on 2026-09-24. Their full mailbox sweeps
