@@ -15,6 +15,11 @@ Rails (plan section 7, carried over from Bhargav's kit):
     every write except the Superhuman draft and the run's intended writes are
     appended to state/would_write.jsonl. The draft is real and unsent.
   * One run at a time. Every run's stream is saved to runs/.
+  * The one sheet write: once the draft exists, start_outreach adds the company as a
+    new row in the Pipeline block of the Physical Economy tab (CG + CK Master
+    Pipeline). sheet_guard() holds it to exactly that: one inserted row on that tab,
+    then values written into that row only, and only after the draft. Anything else
+    kills the run. This runs whether or not writes_on is set (Calvin, 2026-12-17).
 
 Jobs (KINDS below): start_outreach drafts Email 1 in Superhuman. call_prep and news are
 read-only: they research and return a brief or news items, and any tool that creates, updates or writes kills
@@ -47,8 +52,16 @@ READONLY_WORDS = ("create", "update", "upsert", "write", "share", "add_", "apply
 BLOCKED_BASH = ("send", "delete", "rm ", "del ", "remove-item", "--apply", "git ", "new_cadence", "cancel_sequence")
 SAFE_BASH = ("node scripts/block2_check.js", "node scripts/block2_edits.js --log", "node scripts/tracker_lookup.js")
 
+# The Physical Economy tab of the CG + CK Master Pipeline (see sheet_guard).
+PIPELINE_SHEET_ID = "1-cjKaFsrXyUjUmZbKcEKr4g9u8ATjVeY0kb8v23CvQk"
+PHYSICAL_ECONOMY_TAB = 752057437
+SHEET_INSERT = "mcp__claude_ai_Google_Sheets__insert_dimension"
+SHEET_UPDATE = "mcp__claude_ai_Google_Sheets__update_values"
+
 # tool name fragment -> what the panel shows while it runs
 STEPS = [
+    ("insert_dimension", "Adding to the Physical Economy sheet"),
+    ("update_values", "Adding to the Physical Economy sheet"),
     ("create_or_update_draft", "Creating the Superhuman draft"),
     ("block2_check", "Checking the middle paragraph"),
     ("block2_edits", "Logging the draft"),
@@ -77,7 +90,7 @@ KINDS = {
     "news": {"readonly": True, "label": "Dig deeper", "timeout_minutes": 10, "max_turns": 50},
 }
 # Allowlist entries a read-only job never gets, whatever config.json says.
-READONLY_DROP = ("create_or_update_draft", "Write(", "Edit(", "block2_edits")
+READONLY_DROP = ("create_or_update_draft", "Write(", "Edit(", "block2_edits", "insert_dimension", "update_values")
 
 
 def load_prompt(kind="start_outreach"):
@@ -88,8 +101,8 @@ def load_prompt(kind="start_outreach"):
 def job_key(job):
     return f"{job.get('kind')}:{job.get('domain')}"
 
-WRITES_OFF = """- Writes are OFF for this panel. Besides the Superhuman draft and files under research/,
-  write nothing. Skip `block2_edits.js --log`; put what you would have logged in the
+WRITES_OFF = """- Writes are OFF for this panel. Besides the Superhuman draft, the Physical Economy
+  sheet row and files under research/, write nothing. Skip `block2_edits.js --log`; put what you would have logged in the
   summary instead."""
 WRITES_ON = """- Writes are ON: log the paragraph with `node scripts/block2_edits.js --log` as CLAUDE.md says."""
 
@@ -181,6 +194,41 @@ def blocked_call(part, readonly=False):
             return None
         if any(w in command for w in BLOCKED_BASH):
             return f"Bash: {command[:120]}"
+    return None
+
+
+def sheet_guard(part, kind, state):
+    """Hold the Sheets writes to one new row in the Physical Economy tab.
+
+    Returns a reason string to kill the run, or None. `state` carries the run's
+    progress: whether the draft exists and which row was inserted.
+    """
+    name = part.get("name", "")
+    if name not in (SHEET_INSERT, SHEET_UPDATE):
+        return None
+    args = part.get("input") or {}
+    if kind != "start_outreach":
+        return f"{name} outside Start outreach"
+    if not state.get("drafted"):
+        return f"{name} before the Superhuman draft"
+    if args.get("spreadsheetId") != PIPELINE_SHEET_ID:
+        return f"{name} on another spreadsheet"
+    if name == SHEET_INSERT:
+        start, end = args.get("startIndex"), args.get("endIndex")
+        if (state.get("row") or args.get("sheetId") != PHYSICAL_ECONOMY_TAB or args.get("dimension") != "ROWS"
+                or not isinstance(start, int) or end != start + 1 or start < 1):
+            return f"{name}: only one row on the Physical Economy tab is allowed"
+        state["row"] = start + 1  # 0-based insert index -> 1-based sheet row
+        return None
+    row = state.get("row")
+    m = re.fullmatch(r"'?Physical Economy'?!A(\d+):Q(\d+)", str(args.get("range", "")).strip())
+    values = args.get("values")
+    if (not row or not m or int(m.group(1)) != row or int(m.group(2)) != row
+            or not isinstance(values, list) or len(values) != 1 or len(values[0]) > 17):
+        return f"{name}: may only fill the row it just inserted (A:Q)"
+    state["writes"] = state.get("writes", 0) + 1
+    if state["writes"] > 2:
+        return f"{name}: too many writes to the sheet row"
     return None
 
 
@@ -291,6 +339,7 @@ class Runner:
         timer = threading.Timer(60 * timeout_min, self.timeout, [self.proc])
         timer.start()
         final_text, blocked, result, draft = "", None, None, None
+        sheet = {}
         with open(log_path, "w", encoding="utf-8") as log:
             log.write(json.dumps({"job": job, "writes_on": writes_on}) + "\n")
             for line in self.proc.stdout:
@@ -303,12 +352,13 @@ class Runner:
                 if event.get("type") == "assistant":
                     for part in event.get("message", {}).get("content", []):
                         if part.get("type") == "tool_use":
-                            blocked = blocked_call(part, readonly)
+                            blocked = blocked_call(part, readonly) or sheet_guard(part, kind, sheet)
                             if blocked:
                                 kill_tree(self.proc)
                                 break
                             if "create_or_update_draft" in part.get("name", ""):
                                 draft = part.get("input") or draft
+                                sheet["drafted"] = True
                             step = step_for(part)
                             if step and step != self.step:
                                 self.step = step

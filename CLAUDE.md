@@ -5,7 +5,9 @@
 **"The tracker" means the Supabase Postgres database and the Vercel app built on it.**
 When Calvin says **"update"**, **"refresh"**, or **"the tracker"**, that is what he means,
 in every session, with no exceptions. He never means the Google Sheets analytics tracker.
-Sheets are read as source data only; nothing is ever written back to them.
+Sheets are read as source data only. The one exception is the side panel's Start outreach,
+which adds each drafted company as a row in the Pipeline block of the Physical Economy tab
+(see "Side panel rules").
 
 The app is **Telescope OS**: Dashboard, Week, Hard to Crack, Investors, Outreach.
 
@@ -491,6 +493,10 @@ each run. A stopped run can be answered in the panel ("guidance"); an answer set
 question but never lifts drafts-only, never-re-email-a-responder or one-live-cadence. Write
 switches live in `panel_write_switch` (would-writes in `panel_would_write`); turn one on only when
 Calvin says so. Cancel queues `cancel_sequence` in `action_queue` for the robot.
+Once Start outreach has created the draft, it inserts one row under the last company in
+the Pipeline block of the Physical Economy tab (CG + CK Master Pipeline) and fills A:Q from
+the research. It skips companies already on that tab. `sheet_guard()` in `os_host.py` kills
+the run on any other Sheets write. This runs whether or not `writes_on` is set (2026-12-17).
 
 **There are no Windows scheduled tasks.** `TelescopeFollowupScheduler` and
 `TelescopeMarketOutreachDaily` were retired on 2026-09-24. Their full mailbox sweeps

@@ -12,7 +12,15 @@ import { useHostJob, JobProgress, JobCost } from './host-job';
 type Summary = {
   status?: 'drafted' | 'stopped'; reason?: string; options?: string[]; company?: string; founder?: string;
   email?: string; subject?: string; block2?: string; how_i_got_there?: string[]; flags?: string[];
+  sheet?: { status?: 'added' | 'already_listed' | 'failed'; row?: number; reason?: string };
 };
+const PHYSICAL_ECONOMY = 'https://docs.google.com/spreadsheets/d/1-cjKaFsrXyUjUmZbKcEKr4g9u8ATjVeY0kb8v23CvQk/edit#gid=752057437';
+function sheetLine(sh: Summary['sheet']) {
+  if (!sh?.status) return { text: 'Physical Economy sheet: no result reported. Check the tab.', warn: true };
+  if (sh.status === 'added') return { text: `Added to the Physical Economy sheet${sh.row ? `, row ${sh.row}` : ''}.`, warn: false };
+  if (sh.status === 'already_listed') return { text: `Already on the Physical Economy sheet${sh.row ? ` (row ${sh.row})` : ''}, not added again.`, warn: false };
+  return { text: `Physical Economy sheet not updated: ${sh.reason || 'the write failed'}.`, warn: true };
+}
 export function StartOutreach({ domain, extensionId, warn }: { domain: string; extensionId: string; warn?: string }) {
   const { inPanel, job, busy, run, stop } = useHostJob<Summary>('start_outreach', domain, extensionId);
   const [confirm, setConfirm] = useState(false);
@@ -73,6 +81,14 @@ export function StartOutreach({ domain, extensionId, warn }: { domain: string; e
             Draft created for {s.founder || 'the founder'}{s.email ? ` (${s.email})` : ''}. Review it in Superhuman and send when ready.
             {job.writes_on === false && ' Test mode: other writes were skipped and logged.'}
           </p>
+          {(() => {
+            const line = sheetLine(s.sheet);
+            return (
+              <p className={line.warn ? 'pnote warn-txt' : 'pnote'}>
+                {line.text} <a href={PHYSICAL_ECONOMY} target="_blank" rel="noopener noreferrer">Open the tab</a>
+              </p>
+            );
+          })()}
           {s.subject && <div className="mono dim">{s.subject}</div>}
           {s.block2 && <blockquote className="esc-draft">{s.block2}</blockquote>}
           {s.how_i_got_there && s.how_i_got_there.length > 0 && (
